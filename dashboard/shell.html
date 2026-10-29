@@ -1,0 +1,317 @@
+<title>Nightshift</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23151b29'/%3E%3Cpath d='M21.5 7.5a9 9 0 1 0 3 12.6A7 7 0 0 1 21.5 7.5z' fill='%23ffd66b'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #0b0e14; --panel: #121722; --panel-2: #171d2b; --line: #222a3b; --line-2: #2c3549;
+  --text: #e6e9f0; --muted: #959db0; --faint: #7f889c; --danger-solid: #c8213f; --primary: #2f6be0;
+  --win: #3ddc97; --win-bg: rgba(61, 220, 151, .12); --loss: #ff5c7a; --loss-bg: rgba(255, 92, 122, .12);
+  --warn: #ffb547; --warn-bg: rgba(255, 181, 71, .12); --info: #6aa8ff; --info-bg: rgba(106, 168, 255, .12);
+  --accent: #ffd66b;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --r: 12px; --side: 264px;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f4f6fa; --panel: #ffffff; --panel-2: #f1f3f8; --line: #e3e7ef; --line-2: #d4dae6;
+    --text: #141821; --muted: #535c70; --faint: #646d80; --danger-solid: #b81d39; --primary: #1d4fd8;
+    --win: #08754a; --win-bg: rgba(8, 117, 74, .10); --loss: #c0233f; --loss-bg: rgba(192, 35, 63, .08);
+    --warn: #8f5400; --warn-bg: rgba(143, 84, 0, .10); --info: #1d4fd8; --info-bg: rgba(29, 79, 216, .08);
+    --accent: #b88700;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+a { color: var(--info); text-decoration: none; }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); } .win { color: var(--win); } .loss { color: var(--loss); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.app { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); height: 100vh; height: 100dvh;
+  transition: grid-template-columns .22s ease; }
+.app.noanim, .app.noanim * { transition: none !important; }
+
+/* ---- sidebar */
+.side { display: flex; flex-direction: column; min-height: 0; background: var(--panel); border-right: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: 10px; padding: 16px 18px 14px; font-weight: 700; font-size: 16px; letter-spacing: -.01em; }
+.brand small { display: block; font-weight: 500; font-size: 12px; color: var(--muted); letter-spacing: 0; }
+.brand-txt { flex: 1; min-width: 0; overflow: hidden; }
+.brand-txt small { text-wrap: balance; }
+.side-btn { flex: none; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--line-2); background: var(--panel-2); color: var(--muted); }
+.side-btn:hover { color: var(--text); border-color: var(--info); }
+.side-btn:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+.side-btn .chev { transform-box: fill-box; transform-origin: center; transition: transform .22s ease; }
+nav { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 10px 12px; }
+.grp { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .07em; margin: 14px 10px 6px; }
+.grp:first-child { margin-top: 4px; }
+.item { position: relative; display: grid; grid-template-columns: 30px minmax(0, 1fr) auto; align-items: center; gap: 10px;
+  padding: 9px 10px; border-radius: 10px; color: var(--text); border: 1px solid transparent; }
+.item:hover { background: var(--panel-2); text-decoration: none; }
+.item:focus-visible { outline: 2px solid var(--info); outline-offset: 1px; }
+.item[aria-current="page"] { background: var(--panel-2); border-color: var(--line-2); }
+.item[aria-current="page"]::before { content: ""; position: absolute; left: -10px; top: 9px; bottom: 9px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
+.item.real[aria-current="page"]::before { background: var(--danger-solid); }
+.glyph { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; font: 700 11px/1 var(--sans);
+  letter-spacing: .02em; color: #fff; flex: none; }
+.g-solana { background: linear-gradient(135deg, #9945ff, #14f195); }
+.g-ethereum { background: #627eea; }
+.g-base { background: #0052ff; }
+.g-bsc { background: #f0b90b; color: #1d1d1d; }
+.g-compare { background: var(--panel-2); color: var(--muted); border: 1px solid var(--line-2); }
+.glyph.long { font-size: 8.5px; letter-spacing: 0; }
+.it-sub.plain { font-family: var(--sans); }
+.it-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.it-name { display: flex; align-items: center; gap: 7px; font-weight: 650; font-size: 13.5px; }
+.it-sub { font: 12px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+.tag { font: 700 10px/1 var(--sans); letter-spacing: .07em; padding: 3px 6px; border-radius: 6px; text-transform: uppercase; }
+.tag.real { background: var(--danger-solid); color: #fff; }
+.tag.paper { background: var(--info-bg); color: var(--info); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
+.dot.ok { background: var(--win); box-shadow: 0 0 0 3px var(--win-bg); }
+.dot.warn { background: var(--warn); box-shadow: 0 0 0 3px var(--warn-bg); }
+.dot.bad { background: var(--loss); box-shadow: 0 0 0 3px var(--loss-bg); }
+.lanes { margin: 2px 0 6px 40px; display: flex; flex-direction: column; gap: 1px; }
+.lane { display: flex; align-items: center; gap: 8px; padding: 5px 8px; border-radius: 8px; color: var(--muted); font-size: 12.5px; }
+.lane:hover { background: var(--panel-2); text-decoration: none; color: var(--text); }
+.lane[aria-current="true"] { color: var(--text); background: var(--panel-2); }
+.lane .ln { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.lane .lp { font: 12px var(--mono); }
+.side-foot { padding: 12px 18px 14px; border-top: 1px solid var(--line); font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 8px; }
+
+/* ---- stage */
+.stage { position: relative; min-width: 0; min-height: 0; }
+.stage iframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: var(--bg); }
+.stage iframe[hidden] { display: none; }
+.card { position: absolute; inset: 0; overflow-y: auto; padding: 40px 32px; }
+.card[hidden] { display: none; }
+.card-in { max-width: 760px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 26px 28px; }
+.card h2 { margin: 0 0 6px; font-size: 20px; letter-spacing: -.01em; display: flex; align-items: center; gap: 10px; }
+.card p { color: var(--muted); margin: 8px 0; }
+.cmd { display: block; margin: 12px 0 4px; padding: 12px 14px; border-radius: 10px; background: var(--panel-2); border: 1px solid var(--line-2);
+  font: 12.5px/1.55 var(--mono); color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 16px 0 6px; }
+.kpi { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.kpi .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+.kpi .v { display: block; font: 600 19px/1.25 var(--mono); margin-top: 3px; }
+.btn { display: inline-flex; align-items: center; gap: 6px; margin-top: 14px; padding: 8px 14px; border-radius: 10px; border: 1px solid var(--line-2);
+  background: var(--panel-2); color: var(--text); font-weight: 600; font-size: 13px; }
+.btn:hover { text-decoration: none; border-color: var(--info); }
+.loading { position: absolute; inset: 0; z-index: 2; display: grid; place-items: center; color: var(--muted); background: var(--bg); pointer-events: none; }
+.loading[hidden] { display: none; }
+
+/* collapsed: a slim rail of the markets' badges and status dots; each badge's tooltip has its name and numbers */
+@media (min-width: 761px) {
+  .app.slim { --side: 68px; }
+  .slim .brand { flex-direction: column; gap: 10px; padding: 14px 0 10px; }
+  .slim .brand-txt, .slim .it-main, .slim .lanes, .slim #footText, .slim .item > span:empty { display: none; }
+  .slim .side-btn .chev { transform: rotate(180deg); }
+  .slim nav { padding: 4px 8px 12px; }
+  .slim .grp { font-size: 0; height: 1px; background: var(--line); margin: 12px 6px 10px; }
+  .slim .grp:first-child { margin-top: 2px; }
+  .slim .item { grid-template-columns: 30px; justify-content: center; padding: 8px 0; }
+  .slim .item > .dot { position: absolute; top: 4px; right: 7px; width: 8px; height: 8px; }
+  .slim .item[aria-current="page"]::before { left: -8px; }
+  .slim .side-foot { justify-content: center; padding: 12px 0 14px; }
+}
+
+@media (max-width: 760px) {
+  .side-btn { display: none; }
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .side { border-right: 0; border-bottom: 1px solid var(--line); }
+  .brand { padding: 10px 16px 4px; font-size: 15px; }
+  .brand small, .side-foot, .grp, .lanes { display: none; }
+  nav { display: flex; gap: 6px; overflow-x: auto; overflow-y: hidden; padding: 6px 16px 10px; scrollbar-width: none; }
+  .item { grid-template-columns: 24px auto auto; gap: 7px; padding: 6px 10px 6px 7px; flex: none; }
+  .item[aria-current="page"]::before { left: 8px; right: 8px; top: auto; bottom: -1px; width: auto; height: 2px; border-radius: 2px; }
+  .glyph { width: 24px; height: 24px; border-radius: 7px; font-size: 9.5px; }
+  .it-sub { font-size: 11px; }
+  .card { padding: 20px 16px; }
+  .card-in { padding: 20px 18px; }
+}
+</style>
+
+<div class="app noanim">
+  <aside class="side">
+    <div class="brand">
+      <svg width="28" height="28" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#151b29"/><path d="M21.5 7.5a9 9 0 1 0 3 12.6A7 7 0 0 1 21.5 7.5z" fill="#ffd66b"/><circle cx="9" cy="9" r="1.2" fill="#8b93a7"/><circle cx="25" cy="25" r="1" fill="#8b93a7"/></svg>
+      <div class="brand-txt">Nightshift<small>every market, one console</small></div>
+      <button type="button" class="side-btn" id="sideBtn" aria-controls="nav" aria-expanded="true" aria-label="Collapse the sidebar" title="Collapse the sidebar  [">
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.5" y="2" width="13" height="12" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M6 2v12" stroke="currentColor" stroke-width="1.4"/><path class="chev" d="M11.2 6 9.2 8l2 2" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </button>
+    </div>
+    <nav id="nav" aria-label="Markets"></nav>
+    <div class="side-foot" role="status" aria-live="polite"><span class="dot" id="footDot"></span><span id="footText">checking the bots…</span></div>
+  </aside>
+  <main class="stage" id="stage">
+    <div class="loading" id="loading">Loading…</div>
+    <section class="card" id="card" hidden><div class="card-in" id="cardIn"></div></section>
+  </main>
+</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const money = (v) => v == null || isNaN(v) ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + "$" + Math.abs(v).toFixed(2);
+  const usd = (v) => v == null || isNaN(v) ? "–" : "$" + v.toFixed(2);
+  const cls = (v) => v > 0 ? "win" : v < 0 ? "loss" : "";
+  const DOT = { running: "ok", halted: "bad", "entries stopped": "warn", starting: "warn", finished: "" };
+  const COMPARE = { key: "compare", label: "Compare", title: "All markets side by side", chain: "compare", kind: "compare", online: true, embed: true, runs: [] };
+  let BOTS = [], CUR = "", LANE = "", frames = new Map(), seen = new Map(), first = true;
+
+  // the rule set a market's line in the sidebar speaks for: what real money runs, else the first
+  const lead = (b) => b.runs.find((r) => r.id === "router") || b.runs[0];
+  const parseHash = () => { const [k, l] = decodeURIComponent(location.hash.slice(1)).split("/"); return [k || "", l || ""]; };
+
+  function sub(b) {
+    if (b.kind === "compare") return "every rule set and chain";
+    if (!b.online) return b.kind === "real" ? "off" : "not running";
+    const r = lead(b);
+    if (!r) return "starting…";
+    if (b.kind === "real") return `${usd(r.equity)} · ${r.status}`;
+    return `<span class="${cls(r.pnl)}">${money(r.pnl)}</span> · ${r.trades} trade${r.trades === 1 ? "" : "s"}${r.open ? ` · ${r.open} open` : ""}`;
+  }
+  function dot(b) {
+    if (b.kind === "compare") return "";
+    if (!b.online) return "";
+    return DOT[(lead(b) || {}).status] ?? "warn";
+  }
+  function item(b) {
+    const glyph = b.kind === "compare"
+      ? `<span class="glyph g-compare" aria-hidden="true"><svg width="15" height="15" viewBox="0 0 16 16"><rect x="1" y="8" width="3" height="7" rx="1" fill="currentColor"/><rect x="6.5" y="4" width="3" height="11" rx="1" fill="currentColor"/><rect x="12" y="1" width="3" height="14" rx="1" fill="currentColor"/></svg></span>`
+      : `<span class="glyph g-${esc(b.chain)}${b.label.length > 3 ? " long" : ""}" aria-hidden="true">${esc(b.label)}</span>`;
+    const name = b.kind === "real" ? `${esc(b.label)} wallet <span class="tag real">real</span>` : b.kind === "compare" ? "Compare" : esc(b.label);
+    const d = dot(b);
+    const st = b.kind === "compare" ? "" : !b.online ? "offline" : (lead(b) || {}).status || "starting";
+    const r = lead(b) || {}, nums = !b.online || b.kind === "compare" || !b.runs.length ? ""
+      : b.kind === "real" ? ` · ${usd(r.equity)}` : ` · ${money(r.pnl)}, ${r.trades} trade${r.trades === 1 ? "" : "s"}`;
+    let html = `<a class="item${b.kind === "real" ? " real" : ""}" href="#${esc(b.key)}" data-key="${esc(b.key)}"${b.key === CUR ? ' aria-current="page"' : ""}
+      title="${esc(b.title)}${st ? " · " + esc(st) : ""}${esc(nums)}">${glyph}<span class="it-main"><span class="it-name">${name}</span><span class="it-sub${b.kind === "compare" ? " plain" : ""}">${sub(b)}</span></span>
+      ${b.kind === "compare" ? "<span></span>" : `<span class="dot ${d}"><span class="sr">${esc(st)}</span></span>`}</a>`;
+    if (b.key === CUR && b.runs.length > 1 && b.embed) {
+      const active = LANE || lead(b)?.id;
+      html += `<div class="lanes" role="group" aria-label="${esc(b.title)} rule sets">` + b.runs.map((r) =>
+        `<a class="lane" href="#${esc(b.key)}/${esc(r.id)}"${r.id === active ? ' aria-current="true"' : ""}><span class="dot ${DOT[r.status] ?? "warn"}" aria-hidden="true"></span>` +
+        `<span class="ln">${esc(r.name || r.id)}</span><span class="lp ${cls(r.pnl)}">${money(r.pnl)}</span></a>`).join("") + `</div>`;
+    }
+    return html;
+  }
+  function renderNav() {
+    const real = BOTS.filter((b) => b.kind === "real"), paper = BOTS.filter((b) => b.kind === "paper");
+    const html = `<div class="grp">Real money</div>${real.map(item).join("")}` +
+      `<div class="grp">Paper · the same rules</div>${paper.map(item).join("")}` +
+      `<div class="grp">Compare</div>${item(COMPARE)}`;
+    const nav = $("nav");
+    if (nav.innerHTML !== html) {
+      const focused = document.activeElement?.closest?.("[data-key]")?.dataset.key;
+      nav.innerHTML = html;
+      if (focused) nav.querySelector(`[data-key="${CSS.escape(focused)}"]`)?.focus();
+    }
+  }
+  function bot(key) { return key === "compare" ? COMPARE : BOTS.find((b) => b.key === key); }
+
+  function frameFor(b) {
+    const run = LANE || (b.runs.length > 1 ? lead(b)?.id : "");      // by default the rules real money runs
+    const src = b.kind === "compare" ? "/experiments?embed=1" : `${b.url}?embed=1${run ? "&run=" + encodeURIComponent(run) : ""}`;
+    let f = frames.get(b.key);
+    if (!f) {
+      f = document.createElement("iframe");
+      f.title = b.kind === "compare" ? "Every rule set and chain compared" : `${b.title} console`;
+      f.addEventListener("load", () => { f.dataset.loaded = "1"; if (f.dataset.key === CUR) $("loading").hidden = true; });
+      f.dataset.key = b.key;
+      $("stage").appendChild(f);
+      frames.set(b.key, f);
+    }
+    if (f.dataset.src !== src) { f.dataset.src = src; f.dataset.loaded = ""; f.src = src; }
+    return f;
+  }
+  function card(b) {
+    const r = lead(b) || {};
+    const open = `<a class="btn" href="${esc(b.url)}" target="_blank" rel="noopener noreferrer">Open it in its own tab ↗</a>`;
+    if (!b.online) return `<h2><span class="glyph g-${esc(b.chain)}${b.label.length > 3 ? " long" : ""}" aria-hidden="true">${esc(b.label)}</span>${b.kind === "real" ? "Real money is off" : esc(b.title) + " isn't running"}</h2>
+      <p>${b.kind === "real" ? "No real-money session is running. You start it yourself; it shows up here as soon as it's up." : "This paper bot isn't running right now. If it was just restarted, it's back within a minute."}</p>
+      <code class="cmd">${esc(b.start)}</code>`;
+    return `<h2><span class="glyph g-${esc(b.chain)}${b.label.length > 3 ? " long" : ""}" aria-hidden="true">${esc(b.label)}</span>${esc(b.title)}${b.kind === "real" ? ' <span class="tag real">real money</span>' : ""}</h2>
+      <p>This session started before the one console existed, so its own page doesn't allow being shown in here yet. It appears here after its next restart. Its numbers, live:</p>
+      <div class="kpis"><div class="kpi"><span class="k">Equity</span><span class="v">${usd(r.equity)}</span></div>
+        <div class="kpi"><span class="k">Since start</span><span class="v ${cls(r.pnl)}">${money(r.pnl)}</span></div>
+        <div class="kpi"><span class="k">Trades</span><span class="v">${r.trades ?? "–"}${r.trades ? ` <span class="muted" style="font-size:13px">${r.wins} won</span>` : ""}</span></div>
+        <div class="kpi"><span class="k">Open</span><span class="v">${r.open ?? "–"}</span></div>
+        <div class="kpi"><span class="k">Status</span><span class="v" style="font-size:15px">${esc(r.status || "–")}</span></div></div>
+      ${open}`;
+  }
+  function show() {
+    const [k, l] = parseHash();
+    const want = bot(k) ? k : CUR || (BOTS.find((b) => b.kind === "real" && b.online) ? "wallet" : "sol");
+    if (!k || !bot(k)) history.replaceState(null, "", "#" + want);
+    CUR = want; LANE = l;
+    try { localStorage.setItem("ns-shell", CUR); } catch (e) {}
+    const b = bot(CUR);
+    document.title = `${b.kind === "real" ? "Real wallet" : b.label} · Nightshift`;
+    const framed = b.online && b.embed;
+    for (const [key, f] of frames) f.hidden = !(framed && key === CUR);
+    $("card").hidden = framed;
+    if (framed) {
+      const f = frameFor(b);
+      f.hidden = false;
+      $("loading").hidden = !!f.dataset.loaded;
+    } else {
+      $("loading").hidden = true;
+      $("cardIn").innerHTML = card(b);
+    }
+    const moved = renderNav.last !== CUR;
+    renderNav();
+    renderNav.last = CUR;
+    if (moved) $("nav").querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  async function poll() {
+    try {
+      const d = await (await fetch("/api/bots", { cache: "no-store" })).json();
+      BOTS = d.bots;
+      for (const b of BOTS) {                       // a bot that restarted has a new page and token: reload its frame
+        const was = seen.get(b.key);
+        if (was === false && b.online && frames.has(b.key)) { const f = frames.get(b.key); f.dataset.src = ""; }
+        seen.set(b.key, b.online);
+      }
+      const up = BOTS.filter((b) => b.online).length;
+      $("footDot").className = "dot " + (up === BOTS.length ? "ok" : up ? "warn" : "bad");
+      $("footText").textContent = `${up} of ${BOTS.length} bots up · ${d.updated}`;
+      if (first) {
+        first = false;
+        let saved = ""; try { saved = localStorage.getItem("ns-shell") || ""; } catch (e) {}
+        if (!location.hash && saved && bot(saved)) history.replaceState(null, "", "#" + saved);
+      }
+      show();
+    } catch (err) {
+      $("footDot").className = "dot bad"; $("footText").textContent = "can't reach the console server";
+    }
+  }
+  window.addEventListener("hashchange", show);
+
+  // the sidebar slides in and out (the button by the logo, or the [ key); remembered on this computer
+  const app = document.querySelector(".app");
+  function setSlim(on, save = true) {
+    app.classList.toggle("slim", on);
+    const what = on ? "Expand the sidebar" : "Collapse the sidebar", btn = $("sideBtn");
+    btn.setAttribute("aria-expanded", String(!on)); btn.setAttribute("aria-label", what); btn.title = `${what}  [`;
+    if (save) try { localStorage.setItem("ns-shell-slim", on ? "1" : "0"); } catch (e) {}
+  }
+  try { setSlim(localStorage.getItem("ns-shell-slim") === "1", false); } catch (e) {}
+  requestAnimationFrame(() => requestAnimationFrame(() => app.classList.remove("noanim")));
+  $("sideBtn").addEventListener("click", () => setSlim(!app.classList.contains("slim")));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "[" || e.metaKey || e.ctrlKey || e.altKey || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) return;
+    setSlim(!app.classList.contains("slim"));
+  });
+  $("nav").addEventListener("keydown", (e) => {          // up/down moves between markets
+    if (!["ArrowDown", "ArrowUp"].includes(e.key)) return;
+    const items = [...$("nav").querySelectorAll(".item")], i = items.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault();
+    items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length].focus();
+  });
+  poll(); setInterval(poll, 5000);
+})();
+</script>

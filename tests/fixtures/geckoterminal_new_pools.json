@@ -1,0 +1,28 @@
+{
+  "data": [
+    {
+      "id": "solana_PoolXYZ",
+      "type": "pool",
+      "attributes": {
+        "address": "PoolXYZ",
+        "name": "FROTH / SOL",
+        "base_token_price_usd": "0.0111",
+        "reserve_in_usd": "61234.1",
+        "pool_created_at": "2026-10-27T21:03:11Z",
+        "volume_usd": {"m5": "18400.5", "h1": "48000"},
+        "transactions": {"m5": {"buys": 144, "sells": 56, "buyers": 90, "sellers": 40}}
+      },
+      "relationships": {
+        "base_token": {"data": {"id": "solana_MintFroth111", "type": "token"}},
+        "quote_token": {"data": {"id": "solana_So11111111111111111111111111111111111111112", "type": "token"}},
+        "dex": {"data": {"id": "raydium", "type": "dex"}}
+      }
+    },
+    {
+      "id": "solana_PoolBad",
+      "type": "pool",
+      "attributes": {"address": "PoolBad"},
+      "relationships": {}
+    }
+  ]
+}

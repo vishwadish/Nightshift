@@ -1,0 +1,40 @@
+{
+  "mint": "MintFroth111",
+  "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+  "creator": "DevWallet111",
+  "creatorBalance": 30000000000000,
+  "token": {
+    "mintAuthority": null,
+    "supply": 1000000000000000,
+    "decimals": 6,
+    "isInitialized": true,
+    "freezeAuthority": null
+  },
+  "tokenMeta": {"name": "Froth", "symbol": "FROTH", "mutable": false},
+  "topHolders": [
+    {"address": "PoolVaultA", "amount": 300000000000000, "decimals": 6, "pct": 30.0, "owner": "AmmAuthority111", "insider": false},
+    {"address": "Holder1", "pct": 4.1, "owner": "OwnerH1"},
+    {"address": "Holder2", "pct": 3.0, "owner": "DevWallet111"},
+    {"address": "Holder3", "pct": 2.5, "owner": "OwnerH3"},
+    {"address": "Holder4", "pct": 2.0, "owner": "OwnerH4"},
+    {"address": "Holder5", "pct": 1.5, "owner": "OwnerH5"}
+  ],
+  "risks": [
+    {"name": "Low amount of LP Providers", "value": "", "description": "Only a few users are providing liquidity", "score": 400, "level": "warn"}
+  ],
+  "score": 401,
+  "score_normalised": 12,
+  "markets": [
+    {
+      "pubkey": "PairAAA111",
+      "marketType": "raydium",
+      "liquidityA": {"owner": "AmmAuthority111"},
+      "liquidityB": {"owner": "AmmAuthority111"},
+      "lp": {"lpLockedPct": 94.2, "lpLockedUSD": 57600, "lpTotalSupply": 1000}
+    }
+  ],
+  "lockers": {
+    "locker1": {"programID": "LockProg", "tokenAccount": "LpAcct", "uri": "", "unlockDate": 1800918000, "usdcLocked": 57600, "type": "streamflow"}
+  },
+  "rugged": false
+}

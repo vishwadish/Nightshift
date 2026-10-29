@@ -1,0 +1,826 @@
+<title>Nightshift Terminal</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=IBM+Plex+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&display=swap">
+<style>
+/* Layout: one terminal window. Header (identity + balance), replay strip, then agents rail | pipeline column. Single dark look by design. */
+:root {
+  color-scheme: dark;
+  --bg: #090b10;
+  --panel: #10131a;
+  --panel-2: #151922;
+  --sunk: #0c0f15;
+  --line: #222838;
+  --line-2: #2f3648;
+  --fg: #e7eaf1;
+  --muted: #8b92a6;
+  --faint: #596076;
+  --scan: #f2c94c;
+  --rug: #ff5c7a;
+  --size: #a78bfa;
+  --exec: #4fd1c5;
+  --log: #f59e4b;
+  --eq: #6aa3ff;
+  --win: #3ddc97;
+  --loss: #ff5c7a;
+  --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", system-ui, sans-serif;
+  --body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--bg); color: var(--fg); }
+body { font-family: var(--body); font-size: 14px; line-height: 1.45; -webkit-font-smoothing: antialiased; }
+.wrap { max-width: 1200px; margin: 0 auto; padding-block: 18px 40px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+button, select, input { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--exec); outline-offset: 2px; border-radius: 6px; }
+
+.term { background: var(--panel); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; box-shadow: 0 30px 80px -40px #000; }
+
+/* window chrome */
+.chrome { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid var(--line); background: var(--sunk); }
+.dots { display: flex; gap: 6px; }
+.dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--line-2); display: block; }
+.chrome .path { flex: 1; text-align: center; color: var(--faint); font-size: 11px; letter-spacing: .04em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mode { font-family: var(--mono); font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--win); border: 1px solid color-mix(in srgb, var(--win) 45%, transparent); padding: 3px 8px; border-radius: 6px; white-space: nowrap; }
+.mode.live { color: var(--log); border-color: color-mix(in srgb, var(--log) 45%, transparent); }
+
+/* header */
+.head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 22px; align-items: center; padding: 22px 22px 18px; }
+.mark { width: 84px; height: 84px; border-radius: 50%; background: radial-gradient(circle at 34% 30%, #f6f3ea, #c9cfdd 70%); position: relative; box-shadow: 0 0 0 1px var(--line-2), 0 12px 40px -12px #6aa3ff55; overflow: hidden; }
+.mark::after { content: ""; position: absolute; width: 74%; height: 74%; border-radius: 50%; background: var(--panel); top: -6%; right: -14%; }
+.mark .star { position: absolute; width: 5px; height: 5px; border-radius: 50%; background: var(--scan); right: 18%; bottom: 26%; box-shadow: 0 0 10px var(--scan); z-index: 1; }
+.id { min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+.titlerow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+h1 { font-family: var(--display); font-weight: 800; font-size: clamp(26px, 3.6vw, 38px); letter-spacing: -.02em; margin: 0; line-height: 1; text-wrap: balance; }
+.ver { font-family: var(--mono); font-size: 11px; color: var(--scan); border: 1px solid color-mix(in srgb, var(--scan) 50%, transparent); padding: 2px 7px; border-radius: 6px; }
+.status { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 14px; color: var(--win); }
+.status .dot { width: 9px; height: 9px; border-radius: 50%; background: currentColor; box-shadow: 0 0 10px currentColor; }
+.status.idle { color: var(--muted); }
+.status.halted { color: var(--rug); }
+.status.morning { color: var(--scan); }
+.pill { align-self: flex-start; font-family: var(--mono); font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; padding: 4px 10px; border-radius: 7px; border: 1px solid var(--c, var(--line-2)); color: var(--c, var(--muted)); background: color-mix(in srgb, var(--c, transparent) 10%, transparent); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tag { color: var(--faint); font-size: 12.5px; font-family: var(--mono); }
+.kpis { display: grid; grid-template-columns: auto auto; gap: 2px 34px; align-items: end; }
+.kpi .v { font-family: var(--mono); font-weight: 700; font-size: 30px; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.kpi .v.big { font-size: clamp(28px, 3.6vw, 40px); }
+.kpi .l { color: var(--faint); font-size: 11px; font-family: var(--mono); letter-spacing: .05em; }
+.kpi.w .v { color: var(--win); } .kpi.lo .v { color: var(--loss); } .kpi.t .v { color: var(--muted); }
+
+/* replay strip */
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 12px 22px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); background: var(--sunk); }
+.strip[hidden] { display: none !important; }
+.seg { display: inline-flex; border: 1px solid var(--line-2); border-radius: 9px; overflow: hidden; }
+.seg button { background: transparent; border: 0; padding: 6px 11px; font-size: 12.5px; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.seg button + button { border-left: 1px solid var(--line-2); }
+.seg button[aria-pressed="true"] { background: var(--panel-2); color: var(--fg); box-shadow: inset 0 -2px 0 var(--exec); }
+.seg button:hover { color: var(--fg); }
+.btn { background: var(--panel-2); border: 1px solid var(--line-2); border-radius: 9px; padding: 6px 12px; cursor: pointer; font-size: 12.5px; color: var(--fg); white-space: nowrap; }
+.btn:hover { border-color: var(--exec); }
+.btn.play { min-width: 76px; }
+.lbl { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.grp { display: flex; align-items: center; gap: 8px; }
+.scrub { flex: 1 1 220px; display: flex; align-items: center; gap: 10px; min-width: 200px; }
+.scrub input { flex: 1; accent-color: var(--exec); min-width: 0; }
+.file { position: relative; overflow: hidden; }
+.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.note { flex-basis: 100%; color: var(--faint); font-size: 12px; }
+
+/* body */
+.body { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 14px; padding: 16px; }
+.rail-h, .ph { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); margin-bottom: 10px; gap: 8px; }
+.ph b { color: var(--muted); font-weight: 500; }
+.agents { display: flex; flex-direction: column; gap: 10px; }
+.agent { --c: var(--muted); background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 13px 14px; display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 2px 12px; transition: border-color .25s, box-shadow .25s; }
+.agent.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c), 0 0 28px -8px var(--c); }
+.agent .ic { grid-row: span 2; width: 34px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--c) 16%, transparent); display: grid; place-items: center; }
+.agent .ic svg { width: 18px; height: 18px; }
+.agent .nm { font-family: var(--display); font-weight: 800; font-size: 16px; letter-spacing: .01em; text-transform: uppercase; line-height: 1.2; }
+.agent .ds { color: var(--muted); font-size: 12.5px; grid-column: 2; }
+.agent .bd { grid-row: 1; grid-column: 3; font-family: var(--mono); font-size: 10px; letter-spacing: .06em; padding: 2px 6px; border-radius: 5px; color: var(--c); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); align-self: start; }
+.agent .bd.solid { background: var(--c); color: #0b0d12; border-color: var(--c); }
+.agent .rule { grid-column: 1 / -1; color: var(--c); font-size: 12.5px; font-weight: 500; margin-top: 8px; }
+.agent .dt { grid-column: 1 / -1; font-family: var(--mono); font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.a-scan { --c: var(--scan); } .a-rug { --c: var(--rug); } .a-size { --c: var(--size); } .a-exec { --c: var(--exec); } .a-log { --c: var(--log); } .a-eq { --c: var(--eq); } .a-you { --c: #d9dce6; }
+
+.main { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.panel { background: var(--panel-2); border: 1px solid var(--line); border-radius: 14px; padding: 14px; min-width: 0; }
+
+/* live flow */
+.chips { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.chip { --c: var(--scan); border: 1px solid var(--c); border-radius: 10px; padding: 8px 10px; background: var(--sunk); min-width: 0; position: relative; }
+.chip .s { font-family: var(--mono); font-weight: 700; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 12px; }
+.chip .m { font-family: var(--mono); font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip::after { content: ""; position: absolute; top: 11px; right: 9px; width: 6px; height: 6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 8px var(--c); }
+.chip.filter { --c: var(--rug); } .chip.pass { --c: var(--win); } .chip.trade { --c: var(--exec); } .chip.skip { --c: var(--faint); }
+.chip.empty { --c: var(--line-2); border-style: dashed; }
+.chip.empty::after { display: none; }
+.chip.new { animation: pop .45s ease-out; }
+@keyframes pop { from { transform: translateY(-6px); opacity: .2; } to { transform: none; opacity: 1; } }
+
+.stage { display: grid; grid-template-columns: 110px minmax(0, 1fr) 110px; align-items: center; gap: 10px; margin-top: 16px; min-height: 150px; }
+.node { display: flex; flex-direction: column; align-items: center; gap: 8px; text-align: center; }
+.orb { --c: var(--rug); width: 72px; height: 72px; border-radius: 50%; border: 2px solid var(--c); display: grid; place-items: center; background: radial-gradient(circle, color-mix(in srgb, var(--c) 22%, transparent), transparent 70%); box-shadow: 0 0 26px -6px var(--c); transition: box-shadow .3s; position: relative; }
+.orb svg { width: 30px; height: 30px; }
+.orb.x { --c: var(--exec); }
+.orb.flash { animation: flash .7s ease-out; }
+@keyframes flash { 0% { box-shadow: 0 0 0 0 var(--c), 0 0 50px 4px var(--c); } 100% { box-shadow: 0 0 0 18px transparent, 0 0 26px -6px var(--c); } }
+.node .nl { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--c, var(--rug)); line-height: 1.35; max-width: 110px; overflow: hidden; text-overflow: ellipsis; }
+.node.x .nl { color: var(--exec); }
+.stamp { position: absolute; top: -12px; left: 50%; transform: translateX(-50%) rotate(-8deg); font-family: var(--mono); font-weight: 700; font-size: 11px; letter-spacing: .12em; color: var(--rug); border: 1.5px solid var(--rug); border-radius: 5px; padding: 1px 6px; background: var(--panel-2); opacity: 0; pointer-events: none; white-space: nowrap; }
+.stamp.show { animation: stamp 1.6s ease-out; }
+.stamp.ok { color: var(--win); border-color: var(--win); }
+@keyframes stamp { 0% { opacity: 0; transform: translateX(-50%) rotate(-8deg) scale(1.6); } 15% { opacity: 1; transform: translateX(-50%) rotate(-8deg) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
+.mid { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.sparkhead { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 11.5px; color: var(--muted); gap: 8px; }
+.sparkhead b { font-weight: 500; }
+.spark { width: 100%; height: 86px; display: block; }
+.wire { border-top: 1.5px dashed var(--line-2); position: relative; text-align: center; margin-top: 4px; }
+.wire span { position: relative; top: -9px; background: var(--panel-2); padding: 0 8px; font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+
+/* tiles */
+.tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+.tile { --c: var(--muted); border: 1px solid var(--line-2); border-radius: 11px; padding: 9px 11px; background: var(--sunk); min-width: 0; transition: border-color .3s; }
+.tile.on { border-color: var(--c); }
+.tile .k { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--c); display: flex; align-items: center; gap: 6px; }
+.tile .k i { width: 8px; height: 8px; background: var(--c); display: inline-block; border-radius: 2px; transform: rotate(45deg); }
+.tile .v { font-family: var(--mono); font-size: 20px; font-weight: 700; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.tile .s { font-family: var(--mono); font-size: 11px; color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t-rug { --c: var(--rug); } .t-size { --c: var(--size); } .t-log { --c: var(--log); } .t-eq { --c: var(--eq); }
+
+/* trade + tail */
+.row2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.badge { font-family: var(--mono); font-size: 10px; letter-spacing: .08em; padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line-2); color: var(--muted); }
+.badge.open { color: var(--win); border-color: color-mix(in srgb, var(--win) 55%, transparent); }
+.badge.closed { color: var(--scan); border-color: color-mix(in srgb, var(--scan) 55%, transparent); }
+.trade .top { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.trade .sym { font-family: var(--mono); font-weight: 700; font-size: 24px; }
+.trade .side { font-family: var(--mono); font-size: 10.5px; color: var(--exec); border: 1px solid color-mix(in srgb, var(--exec) 50%, transparent); padding: 1px 6px; border-radius: 5px; }
+.trade .pnl { margin-left: auto; font-family: var(--mono); font-weight: 700; font-size: 18px; }
+dl.kv { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 3px 10px; margin: 10px 0 0; font-family: var(--mono); font-size: 13px; }
+dl.kv dt { color: var(--faint); } dl.kv dd { margin: 0; overflow-wrap: anywhere; }
+.reason { margin-top: 8px; font-family: var(--mono); font-size: 12px; color: var(--muted); line-height: 1.5; }
+.reason b { color: var(--log); font-weight: 500; }
+.tail { background: var(--sunk); font-family: var(--mono); font-size: 12px; line-height: 1.55; }
+.tail .ln { display: grid; grid-template-columns: 44px 62px minmax(0, 1fr) auto; gap: 8px; }
+.tail .sub { padding-left: 52px; color: var(--faint); margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tail .ln > * { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tail .cur { display: inline-block; width: 7px; height: 13px; background: var(--win); vertical-align: -2px; animation: blink 1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.k-enter { color: var(--exec); } .k-exit { color: var(--scan); } .k-filter { color: var(--rug); } .k-skip { color: var(--faint); } .k-halt { color: var(--rug); }
+.pos { color: var(--win); } .neg { color: var(--loss); }
+
+/* result */
+.res { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 18px; align-items: center; }
+.bars { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px 12px; align-items: center; font-family: var(--mono); }
+.bars .bl { color: var(--faint); font-size: 11px; letter-spacing: .08em; }
+.bars .track { height: 8px; border-radius: 6px; background: var(--sunk); border: 1px solid var(--line); position: relative; overflow: hidden; }
+.bars .fill { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: var(--faint); min-width: 8px; transition: width .4s; }
+.bars .fill.now { background: linear-gradient(90deg, var(--exec), var(--win)); }
+.bars .fill.now.down { background: linear-gradient(90deg, var(--rug), #ff8a5c); }
+.bars .bv { font-size: 18px; text-align: right; font-variant-numeric: tabular-nums; }
+.bars .bv.now { font-weight: 700; font-size: 21px; }
+.wl { grid-column: 2 / -1; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.curve { width: 100%; height: 130px; display: block; }
+.costs { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 10px; font-family: var(--mono); font-size: 11.5px; color: var(--faint); }
+.costs b { color: var(--muted); font-weight: 500; }
+
+/* log table */
+.log { display: flex; flex-direction: column; }
+.lr { display: grid; grid-template-columns: 50px 82px minmax(0, 1fr) auto; gap: 4px 12px; align-items: center; padding: 8px 4px; border-top: 1px solid var(--line); font-family: var(--mono); }
+.lr:first-child { border-top: 0; }
+.lr .tm { color: var(--faint); font-size: 12.5px; }
+.lr .kd { font-size: 10px; letter-spacing: .08em; text-align: center; padding: 3px 0; border-radius: 5px; border: 1px solid currentColor; }
+.lr .who { font-weight: 700; font-size: 14px; min-width: 0; }
+.lr .why { grid-column: 3 / -1; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lr .why b { color: var(--log); font-weight: 500; }
+.lr .val { font-size: 14px; text-align: right; white-space: nowrap; }
+.lr.newest { background: linear-gradient(90deg, color-mix(in srgb, var(--exec) 9%, transparent), transparent 60%); box-shadow: inset 2px 0 0 var(--exec); }
+.empty-note { color: var(--faint); font-family: var(--mono); font-size: 12px; padding: 10px 4px; }
+
+/* morning report */
+.report .grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.report .cell { background: var(--sunk); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; min-width: 0; }
+.report .cell .k { font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--faint); }
+.report .cell .v { font-family: var(--mono); font-size: 18px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+.report .why { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; margin-top: 12px; }
+.report h3 { font-family: var(--mono); font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--faint); font-weight: 500; margin: 0 0 6px; }
+.report ul { list-style: none; padding: 0; margin: 0; font-family: var(--mono); font-size: 12.5px; }
+.report li { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; border-bottom: 1px dashed var(--line); color: var(--muted); }
+.report li span:last-child { color: var(--fg); }
+.compare { margin-top: 12px; padding: 10px 12px; border-radius: 10px; border: 1px dashed var(--line-2); font-size: 13px; color: var(--muted); }
+.compare b { color: var(--fg); font-family: var(--mono); }
+.foot { padding: 0 22px 18px; color: var(--faint); font-size: 12px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+@media (max-width: 960px) {
+  .body { grid-template-columns: minmax(0, 1fr); }
+  .agents { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .res { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .wrap { padding-block: 10px 28px; }
+  .head { grid-template-columns: auto minmax(0, 1fr); gap: 14px; padding: 16px 14px 14px; }
+  .mark { width: 56px; height: 56px; }
+  .kpis { grid-column: 1 / -1; grid-template-columns: repeat(4, auto); justify-content: space-between; gap: 2px 12px; }
+  .kpi .v { font-size: 22px; } .kpi .v.big { font-size: 24px; }
+  .strip { padding: 12px 14px; }
+  .body { padding: 12px; }
+  .agents { grid-template-columns: minmax(0, 1fr); }
+  .chips { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .stage { grid-template-columns: 76px minmax(0, 1fr) 76px; }
+  .orb { width: 56px; height: 56px; } .orb svg { width: 24px; height: 24px; }
+  .node .nl { font-size: 9.5px; max-width: 76px; }
+  .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .row2 { grid-template-columns: minmax(0, 1fr); }
+  .report .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .report .why { grid-template-columns: minmax(0, 1fr); }
+  .lr { grid-template-columns: 44px 70px minmax(0, 1fr) auto; gap: 4px 8px; }
+  .chrome .path { display: none; }
+  .chrome { justify-content: space-between; }
+  .foot { padding: 0 14px 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+
+<div class="wrap">
+  <div class="term" id="term">
+    <div class="chrome">
+      <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
+      <div class="path mono" id="path">nightshift — overnight · six agents · log first</div>
+      <div class="mode" id="mode">paper · sim</div>
+    </div>
+
+    <header class="head">
+      <div class="mark" aria-hidden="true"><span class="star"></span></div>
+      <div class="id">
+        <div class="titlerow"><h1>Nightshift Terminal</h1><span class="ver">v0.1-paper</span></div>
+        <div class="status idle" id="status"><span class="dot"></span><span id="statusText">waiting · --:--:--</span></div>
+        <div class="pill" id="action">no decisions yet</div>
+        <div class="tag">every trade gets a reason</div>
+      </div>
+      <div class="kpis" aria-label="Night totals">
+        <div class="kpi"><div class="v big" id="kBal">$0.00</div><div class="l">balance</div></div>
+        <div class="kpi t"><div class="v" id="kTrades">0</div><div class="l">trades</div></div>
+        <div class="kpi w"><div class="v" id="kWins">0</div><div class="l">wins</div></div>
+        <div class="kpi lo"><div class="v" id="kLoss">0</div><div class="l">losses</div></div>
+      </div>
+    </header>
+
+    <div class="strip" id="strip" hidden>
+      <div class="grp"><span class="lbl">Night</span><div class="seg" id="segNight"></div></div>
+      <div class="grp"><span class="lbl">Rules</span><div class="seg" id="segRules"></div></div>
+      <div class="grp"><button class="btn play" id="btnPlay" type="button">Pause</button><button class="btn" id="btnMorning" type="button">Skip to 07:00</button></div>
+      <div class="grp"><span class="lbl">Speed</span><div class="seg" id="segSpeed"></div></div>
+      <div class="scrub"><span class="lbl mono" id="scrubClock">23:00</span><input type="range" id="scrub" min="0" max="28800" step="30" value="0" aria-label="Night timeline"></div>
+      <label class="btn file">Open a night.jsonl<input type="file" id="fileIn" accept=".jsonl,.json,.log,.txt"></label>
+      <div class="note" id="note"></div>
+    </div>
+
+    <div class="body">
+      <aside>
+        <div class="rail-h"><span>Agents</span><span>6 + you</span></div>
+        <div class="agents" id="agents"></div>
+      </aside>
+
+      <div class="main">
+        <section class="panel" aria-label="Live flow">
+          <div class="ph"><span>Live flow · scan → check → size → exec → log</span><b id="checked">checked 0</b></div>
+          <div class="chips" id="chips"></div>
+          <div class="stage">
+            <div class="node">
+              <div class="orb" id="orbRug">
+                <span class="stamp" id="stamp">FILTERED</span>
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 2.5 20h19L12 3Z" fill="#ff5c7a"/><rect x="10" y="9" width="1.6" height="5.5" rx=".8" fill="#10131a"/><rect x="12.6" y="9" width="1.6" height="5.5" rx=".8" fill="#10131a"/></svg>
+              </div>
+              <div class="nl" id="rugLbl">rug check<br>waiting</div>
+            </div>
+            <div class="mid">
+              <div class="sparkhead"><b id="sparkSym">no open trade</b><b id="sparkPct"></b></div>
+              <svg class="spark" id="spark" viewBox="0 0 400 86" preserveAspectRatio="none" aria-label="Price path of the focused trade"></svg>
+              <div class="wire"><span>pass → size → enter</span></div>
+            </div>
+            <div class="node x">
+              <div class="orb x" id="orbExec">
+                <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="5" fill="#4fd1c5"/><rect x="9" y="9" width="2" height="6" rx="1" fill="#10131a"/><rect x="13" y="9" width="2" height="6" rx="1" fill="#10131a"/></svg>
+              </div>
+              <div class="nl" id="execLbl">executor<br>flat</div>
+            </div>
+          </div>
+          <div class="tiles">
+            <div class="tile t-rug" id="tRug"><div class="k"><i></i>Filtered</div><div class="v" id="tRugV">0</div><div class="s" id="tRugS">+ 0 skipped</div></div>
+            <div class="tile t-size" id="tSize"><div class="k"><i></i>Sizer</div><div class="v" id="tSizeV">–</div><div class="s" id="tSizeS">waiting</div></div>
+            <div class="tile t-log" id="tLog"><div class="k"><i></i>Logger</div><div class="v" id="tLogV">line #0</div><div class="s">each with a reason</div></div>
+            <div class="tile t-eq" id="tEq"><div class="k"><i></i>Equity</div><div class="v" id="tEqV">–</div><div class="s">last close</div></div>
+          </div>
+        </section>
+
+        <div class="row2">
+          <section class="panel trade" aria-label="Focused trade">
+            <div class="ph"><span>Trade · entry vs exit</span><span class="badge" id="tBadge">none</span></div>
+            <div class="top"><span class="sym" id="tSym">—</span><span class="side" id="tSide" hidden>LONG</span><span class="pnl" id="tPnl"></span></div>
+            <dl class="kv">
+              <dt>entry</dt><dd id="tEntry">–</dd>
+              <dt>exit</dt><dd id="tExit">–</dd>
+              <dt>slip</dt><dd id="tSlip">–</dd>
+              <dt>size</dt><dd id="tSz">–</dd>
+              <dt>stop/tp</dt><dd id="tStops">–</dd>
+            </dl>
+            <div class="reason" id="tReason"><b>reason:</b> –</div>
+          </section>
+          <section class="panel tail" aria-label="Latest log lines">
+            <div class="ph"><span>$ tail -f night.log</span><b id="tailCount">0 lines</b></div>
+            <div id="tail"></div>
+          </section>
+        </div>
+
+        <section class="panel" aria-label="Result">
+          <div class="ph"><span>Result · start vs now</span><b id="window">one night · 23:00 → 07:00</b></div>
+          <div class="res">
+            <div class="bars">
+              <span class="bl">START</span><div class="track"><div class="fill" id="barStart"></div></div><span class="bv" id="vStart">$0.00</span>
+              <span class="bl">NOW</span><div class="track"><div class="fill now" id="barNow"></div></div><span class="bv now" id="vNow">$0.00</span>
+              <div class="wl"><span><span class="pos" id="wW">0 W</span> / <span class="neg" id="wL">0 L</span></span><span id="wRet">+0.0%</span></div>
+            </div>
+            <svg class="curve" id="curve" viewBox="0 0 600 130" preserveAspectRatio="none" aria-label="Closed equity over the night"></svg>
+          </div>
+          <div class="costs" id="costs"></div>
+        </section>
+
+        <section class="panel" aria-label="Decision log">
+          <div class="ph"><span>Log</span><b>reading the log, not asking “would you long this?”</b></div>
+          <div class="log" id="log"><div class="empty-note">Decisions appear here as the agents make them.</div></div>
+        </section>
+
+        <section class="panel report" aria-label="Morning report">
+          <div class="ph"><span>Morning report</span><b id="repWhen">ready at 07:00</b></div>
+          <div id="report"><div class="empty-note">The night’s totals, costs and the reasons behind every exit and filter land here when the night ends.</div></div>
+        </section>
+      </div>
+    </div>
+    <div class="foot"><span id="footL">paper fills: pool-impact model + DEX fee + network fee, both legs</span><span id="footR"></span></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const money = (v) => (v < 0 ? "-$" : "$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const smoney = (v) => (v >= 0 ? "+$" : "-$") + Math.abs(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const spct = (v, d = 1) => (v >= 0 ? "+" : "") + Number(v).toFixed(d) + "%";
+  const price = (p) => { if (!p) return "–"; if (p >= 1) return p.toFixed(4); const d = Math.min(12, Math.max(4, 3 - Math.floor(Math.log10(p)))); return p.toFixed(d); };
+  const hhmm = (c) => (c || "").slice(0, 5);
+
+  const AGENTS = [
+    { k: "scan", nm: "Scanner", ds: "new pairs + volume spikes", rule: "flags only, never trades", ic: '<rect x="3" y="3" width="18" height="18" rx="5" fill="#f2c94c"/><rect x="9" y="8" width="2" height="8" rx="1" fill="#10131a"/><rect x="13" y="8" width="2" height="8" rx="1" fill="#10131a"/>' },
+    { k: "rug", nm: "Rug check", ds: "filters suspicious tokens", rule: "nothing executes before a pass", ic: '<path d="M12 3 2.5 20h19L12 3Z" fill="#ff5c7a"/><rect x="10" y="9" width="1.6" height="5.5" rx=".8" fill="#10131a"/><rect x="12.6" y="9" width="1.6" height="5.5" rx=".8" fill="#10131a"/>' },
+    { k: "size", nm: "Sizer", ds: "sizes from account equity", rule: "risk-based, never a fixed ticket", ic: '<path d="M12 2 22 12 12 22 2 12Z" fill="#a78bfa"/><rect x="10" y="9" width="1.6" height="6" rx=".8" fill="#10131a"/><rect x="12.6" y="9" width="1.6" height="6" rx=".8" fill="#10131a"/>' },
+    { k: "exec", nm: "Executor", ds: "opens + closes, tracks slip", rule: "slippage cap 2.0%", ic: '<rect x="3" y="5" width="18" height="14" rx="5" fill="#4fd1c5"/><rect x="9" y="9" width="2" height="6" rx="1" fill="#10131a"/><rect x="13" y="9" width="2" height="6" rx="1" fill="#10131a"/>' },
+    { k: "log", nm: "Logger", ds: "writes every decision", rule: "no trade without a reason", ic: '<path d="M12 2 21 7v10l-9 5-9-5V7Z" fill="#f59e4b"/><rect x="10" y="9" width="1.6" height="6" rx=".8" fill="#10131a"/><rect x="12.6" y="9" width="1.6" height="6" rx=".8" fill="#10131a"/>' },
+    { k: "eq", nm: "Equity", ds: "balance + curve", rule: "updates on every close", ic: '<path d="M12 2c4 5 7 8.5 7 12a7 7 0 0 1-14 0c0-3.5 3-7 7-12Z" fill="#6aa3ff"/><rect x="10" y="11" width="1.6" height="5" rx=".8" fill="#10131a"/><rect x="12.6" y="11" width="1.6" height="5" rx=".8" fill="#10131a"/>' },
+    { k: "you", nm: "You", ds: "read the log in the morning", rule: "paper first, then decide", ic: '<circle cx="12" cy="12" r="9" fill="#d9dce6"/><rect x="9.5" y="8.5" width="2" height="7" rx="1" fill="#10131a"/><rect x="12.5" y="8.5" width="2" height="7" rx="1" fill="#10131a"/>' },
+  ];
+  const ACTION_COLOR = { scan: "var(--scan)", rug: "var(--rug)", size: "var(--size)", exec: "var(--exec)", log: "var(--log)", eq: "var(--eq)", you: "#d9dce6", halt: "var(--rug)" };
+
+  // ---------------------------------------------------------------- state
+  function fresh() {
+    return {
+      name: "nightshift", feed: "sim", start: 0, balance: 0, wins: 0, losses: 0, trades: 0, clock: "--:--:--", t: 0, nightLen: 28800,
+      status: "idle", action: null, active: null, cfg: {}, agents: {}, chips: [], checked: 0, filtered: 0, skipped: 0,
+      sizer: null, line: 0, lastClose: null, positions: {}, closed: {}, focus: null, tail: [], log: [], curve: [],
+      fees: 0, morning: null, halted: null, lastFlag: null, lastRug: null, rugOk: null, exits: [], filters: {}, nightStart: "23:00",
+    };
+  }
+  let S = fresh();
+
+  function setAgent(k, badge, detail, solid) { S.agents[k] = { badge, detail: detail ?? (S.agents[k] || {}).detail, solid: !!solid }; }
+  function act(k, text) { S.action = { k, text }; S.active = k; }
+  function pushTail(item) { S.tail.push(item); if (S.tail.length > 5) S.tail.shift(); }
+  function pushLog(item) { S.log.unshift(item); if (S.log.length > 8) S.log.pop(); }
+
+  function apply(ev, fx) {
+    if (ev.t !== undefined) S.t = ev.t;
+    if (ev.clock) S.clock = ev.clock;
+    if (ev.line) S.line = ev.line;
+    switch (ev.e) {
+      case "start": {
+        S.name = ev.name || "nightshift"; S.feed = ev.feed || "sim"; S.trade = ["dry-run", "real"].includes(ev.mode) ? ev.mode : "paper"; S.start = S.balance = ev.balance; S.status = "running";
+        const c = ev.config || ev.cfg || {};
+        S.cfg = c;
+        if (c.run) { S.nightLen = (c.run.night_hours || 8) * 3600; S.nightStart = c.run.night_start || "23:00"; }
+        S.curve = [[0, ev.balance]];
+        setAgent("scan", "SCAN", "warming up"); setAgent("rug", "WATCH", "no tokens checked yet"); setAgent("size", "IDLE", "–");
+        setAgent("exec", "FLAT", "no position"); setAgent("log", "IDLE", "line #0"); setAgent("eq", "IDLE", money(ev.balance) + " · 0 closes");
+        setAgent("you", "ASLEEP", "the report lands at the end of the night");
+        act("you", "night started · " + money(ev.balance));
+        break;
+      }
+      case "tick": S.checked = ev.checked ?? S.checked; break;
+      case "flag": {
+        S.lastFlag = ev;
+        S.chips.unshift({ sym: ev.sym, chip: ev.chip, st: "flag", isNew: fx });
+        if (S.chips.length > 4) S.chips.pop();
+        setAgent("scan", "SCAN", "next " + ev.sym + " · " + ev.chip);
+        act("scan", "scanner · flagged " + ev.sym);
+        break;
+      }
+      case "filter": {
+        markChip(ev.sym, "filter"); S.filtered++; S.lastRug = ev; S.rugOk = false;
+        S.filters[ev.reason] = (S.filters[ev.reason] || 0) + 1;
+        setAgent("rug", "FILTER", "filtered " + ev.sym + " · " + ev.reason, true);
+        act("rug", "rug check · filtered " + ev.sym);
+        pushTail({ c: ev.clock, k: "FILTERED", cls: "k-filter", sym: ev.sym, v: "not traded", sub: ev.reason });
+        pushLog({ c: ev.clock, k: "FILTERED", cls: "k-filter", sym: ev.sym, why: ev.reason, v: "not traded", vcls: "k-skip" });
+        if (fx) { pulse("orbRug", "flash"); stamp(false); }
+        break;
+      }
+      case "pass": {
+        markChip(ev.sym, "pass"); S.lastRug = ev; S.rugOk = true;
+        setAgent("rug", "PASS", "passed " + ev.sym + " · " + ev.reason);
+        act("rug", "rug check · passed " + ev.sym);
+        if (fx) { pulse("orbRug", "flash"); stamp(true); }
+        break;
+      }
+      case "size": {
+        S.sizer = ev;
+        setAgent("size", "SIZE", ev.pct.toFixed(1) + "% of " + money(S.balance) + " · " + ev.reason, true);
+        act("size", "sizer · " + ev.pct.toFixed(1) + "% for " + ev.sym);
+        break;
+      }
+      case "skip": {
+        S.skipped++; markChip(ev.sym, "skip");
+        setAgent("size", "IDLE");
+        act("log", "skipped " + ev.sym + " · " + ev.reason);
+        pushTail({ c: ev.clock, k: "SKIP", cls: "k-skip", sym: ev.sym, v: "", sub: ev.reason });
+        break;
+      }
+      case "enter": {
+        markChip(ev.sym, "trade");
+        S.positions[ev.id] = { ...ev, marks: [[ev.t, 0]], last: 0 };
+        S.focus = ev.id;
+        const n = Object.keys(S.positions).length;
+        setAgent("exec", "LIVE", "LONG " + ev.sym + " slip " + ev.slip.toFixed(2) + "%" + (n > 1 ? " · " + n + " open" : ""), true);
+        setAgent("size", "IDLE");
+        setAgent("log", "WRITE", "line #" + ev.line + " · enter " + ev.sym, true);
+        act("exec", "executor · entered " + ev.sym);
+        pushTail({ c: ev.clock, k: "ENTER", cls: "k-enter", sym: ev.sym, v: "size " + ev.size_pct.toFixed(1) + "%", sub: ev.reason });
+        pushLog({ c: ev.clock, k: "ENTER", cls: "k-enter", sym: ev.sym, why: ev.reason, v: "size " + ev.size_pct.toFixed(1) + "%", vcls: "k-enter" });
+        if (fx) pulse("orbExec", "flash");
+        break;
+      }
+      case "mark": {
+        const p = S.positions[ev.id];
+        if (p) { p.marks.push([ev.t, ev.pnl_pct]); if (p.marks.length > 400) p.marks.shift(); p.last = ev.pnl_pct; }
+        break;
+      }
+      case "exit": {
+        const p = S.positions[ev.id] || { sym: ev.sym, marks: [], entry: ev.entry, size_pct: ev.size_pct, reason: ev.entry_reason };
+        p.marks.push([ev.t, ev.pnl_pct]);
+        S.closed[ev.id] = { ...p, exit: ev };
+        delete S.positions[ev.id];
+        S.focus = ev.id; S.lastClose = ev.pnl_usd; S.fees += ev.fees || 0;
+        S.exits.push(ev);
+        const n = Object.keys(S.positions).length;
+        setAgent("exec", n ? "LIVE" : "FLAT", "closed " + ev.sym + " " + smoney(ev.pnl_usd) + (n ? " · " + n + " open" : ""), n > 0);
+        setAgent("log", "WRITE", "line #" + ev.line + " · exit " + ev.sym, true);
+        act("log", "trade closed · logged " + ev.sym);
+        pushTail({ c: ev.clock, k: "EXIT", cls: "k-exit", sym: ev.sym, v: smoney(ev.pnl_usd), vcls: ev.pnl_usd >= 0 ? "pos" : "neg", sub: ev.reason });
+        pushLog({ c: ev.clock, k: "EXIT", cls: ev.pnl_usd >= 0 ? "pos" : "neg", sym: ev.sym, why: ev.reason, v: smoney(ev.pnl_usd), vcls: ev.pnl_usd >= 0 ? "pos" : "neg" });
+        break;
+      }
+      case "equity": {
+        S.balance = ev.balance; S.wins = ev.wins; S.losses = ev.losses; S.trades = ev.trades;
+        S.curve.push([ev.t, ev.balance]);
+        setAgent("eq", "UPDATE", money(ev.balance) + " · " + ev.trades + " closes", true);
+        if (fx) pulse("tEq", "on");
+        break;
+      }
+      case "halt": {
+        S.halted = ev.reason; S.status = "halted";
+        act("halt", "kill switch · no new entries");
+        setAgent("scan", "PAUSED", "kill switch tripped");
+        pushTail({ c: ev.clock, k: "HALT", cls: "k-halt", sym: "", v: "", sub: ev.reason });
+        pushLog({ c: ev.clock, k: "HALT", cls: "k-halt", sym: "kill switch", why: ev.reason, v: "", vcls: "" });
+        break;
+      }
+      case "morning": {
+        S.morning = ev.stats; S.status = "morning"; S.focus = S.focus;
+        if (ev.curve) S.curve = [[0, S.start], ...ev.curve];
+        setAgent("scan", "DONE", "night done, " + hhmm(ev.clock));
+        setAgent("exec", "FLAT", "flat · " + ev.stats.trades + " trades");
+        setAgent("you", "READING", S.line + " lines to read", true);
+        act("you", "night over · report ready");
+        break;
+      }
+    }
+  }
+  function markChip(sym, st) { const c = S.chips.find((x) => x.sym === sym); if (c) c.st = st; }
+
+  // ---------------------------------------------------------------- effects
+  function pulse(id, cls) { const el = $(id); if (!el) return; el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove(cls), 900); }
+  function stamp(ok) { const el = $("stamp"); el.textContent = ok ? "PASSED" : "FILTERED"; el.classList.toggle("ok", ok); el.classList.remove("show"); void el.offsetWidth; el.classList.add("show"); }
+
+  // ---------------------------------------------------------------- render
+  function renderAgents() {
+    const box = $("agents");
+    if (!box.children.length) {
+      box.innerHTML = AGENTS.map((a) => `<div class="agent a-${a.k}" id="ag-${a.k}"><div class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${a.ic}</svg></div><div class="nm">${a.nm}</div><span class="bd" id="bd-${a.k}">IDLE</span><div class="ds">${a.ds}</div><div class="rule" id="rule-${a.k}">${a.rule}</div><div class="dt mono" id="dt-${a.k}">–</div></div>`).join("");
+    }
+    const c = S.cfg || {};
+    if (c.sizer) {
+      const sz = c.sizer.mode === "risk" ? `risk ${c.sizer.risk_per_trade_pct}% per trade · cap ${c.sizer.max_position_pct}%` : c.sizer.mode === "conviction" ? `${c.sizer.conviction_min_pct}–${c.sizer.conviction_max_pct}% of equity per trade` : `${c.sizer.fixed_pct}% of equity`;
+      $("rule-size").textContent = sz;
+    }
+    if (c.exec) $("rule-exec").textContent = `slippage cap ${Number(c.exec.slippage_cap_pct).toFixed(1)}% · stop ${c.exec.stop_pct}%`;
+    if (c.risk) $("rule-eq").textContent = c.risk.kill_switch_dd_pct < 100 ? `updates on every close · kill switch −${c.risk.kill_switch_dd_pct}%` : "updates on every close · no kill switch";
+    for (const a of AGENTS) {
+      const st = S.agents[a.k] || { badge: "IDLE", detail: "–" };
+      const bd = $("bd-" + a.k);
+      bd.textContent = st.badge; bd.classList.toggle("solid", !!st.solid);
+      $("dt-" + a.k).textContent = st.detail || "–";
+      $("ag-" + a.k).classList.toggle("on", S.active === a.k || (a.k === "rug" && S.active === "halt"));
+    }
+  }
+
+  function renderSpark() {
+    const svg = $("spark");
+    const id = S.focus;
+    const p = id != null ? (S.positions[id] || S.closed[id]) : null;
+    if (!p || !p.marks || p.marks.length < 1) { svg.innerHTML = ""; $("sparkSym").textContent = "no open trade"; $("sparkPct").textContent = ""; return; }
+    const open = !!S.positions[id];
+    const m = p.marks;
+    const stop = -((S.cfg.exec || {}).stop_pct || 8), tp = ((S.cfg.exec || {}).stop_pct || 8) * ((S.cfg.exec || {}).take_profit_r || 2.5);
+    const ys = m.map((x) => x[1]);
+    let lo = Math.min(stop - 2, ...ys), hi = Math.max(4, ...ys);
+    lo = Math.max(lo, -100); if (hi - lo < 10) hi = lo + 10;
+    const t0 = m[0][0], t1 = Math.max(m[m.length - 1][0], t0 + 60);
+    const X = (t) => ((t - t0) / (t1 - t0)) * 392 + 4, Y = (v) => 80 - ((v - lo) / (hi - lo)) * 74;
+    const last = m[m.length - 1][1];
+    const col = last >= 0 ? "var(--win)" : "var(--loss)";
+    const pts = m.map((x) => `${X(x[0]).toFixed(1)},${Y(x[1]).toFixed(1)}`).join(" ");
+    const tpLine = tp <= hi ? `<line x1="0" x2="400" y1="${Y(tp)}" y2="${Y(tp)}" stroke="var(--win)" stroke-opacity=".35" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>` : "";
+    svg.innerHTML = `<line x1="0" x2="400" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--line-2)" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+      <line x1="0" x2="400" y1="${Y(stop)}" y2="${Y(stop)}" stroke="var(--loss)" stroke-opacity=".35" stroke-dasharray="3 4" vector-effect="non-scaling-stroke"/>${tpLine}
+      <polyline points="${pts}" fill="none" stroke="${col}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>
+      <circle cx="${X(m[m.length - 1][0])}" cy="${Y(last)}" r="3.5" fill="${col}"/>`;
+    $("sparkSym").textContent = `${p.sym} ${open ? "live" : "closed"}`;
+    const sp = $("sparkPct"); sp.textContent = spct(last); sp.className = last >= 0 ? "pos" : "neg";
+  }
+
+  function renderCurve() {
+    const svg = $("curve");
+    const c = S.curve.length ? S.curve : [[0, S.start]];
+    const W = 600, H = 130, padL = 6, padR = 6, padT = 12, padB = 20;
+    const vals = c.map((x) => x[1]).concat([S.start]);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi - lo < S.start * 0.04) { hi += S.start * 0.02; lo -= S.start * 0.02; }
+    const X = (t) => padL + (Math.min(t, S.nightLen) / S.nightLen) * (W - padL - padR);
+    const Y = (v) => padT + (1 - (v - lo) / (hi - lo)) * (H - padT - padB);
+    let d = `M${X(c[0][0])},${Y(c[0][1])}`;
+    for (let i = 1; i < c.length; i++) d += ` H${X(c[i][0]).toFixed(1)} V${Y(c[i][1]).toFixed(1)}`;
+    const endT = Math.max(S.t, c[c.length - 1][0]);
+    d += ` H${X(endT).toFixed(1)}`;
+    const area = d + ` V${H - padB} H${X(c[0][0])} Z`;
+    const up = c[c.length - 1][1] >= S.start;
+    const col = up ? "var(--win)" : "var(--loss)";
+    const ticks = [];
+    const [sh, sm] = (S.nightStart || "23:00").split(":").map(Number);
+    for (let h = 0; h <= S.nightLen / 3600; h += 2) {
+      const x = X(h * 3600), lab = String((sh + h) % 24).padStart(2, "0") + ":" + String(sm).padStart(2, "0");
+      const anchor = h === 0 ? "start" : h >= S.nightLen / 3600 ? "end" : "middle";
+      ticks.push(`<line x1="${x}" x2="${x}" y1="${padT}" y2="${H - padB}" stroke="var(--line)" vector-effect="non-scaling-stroke"/><text x="${x}" y="${H - 5}" fill="var(--faint)" font-size="10" font-family="JetBrains Mono, monospace" text-anchor="${anchor}">${lab}</text>`);
+    }
+    svg.innerHTML = `${ticks.join("")}
+      <line x1="${padL}" x2="${W - padR}" y1="${Y(S.start)}" y2="${Y(S.start)}" stroke="var(--muted)" stroke-opacity=".5" stroke-dasharray="4 4" vector-effect="non-scaling-stroke"/>
+      <path d="${area}" fill="${col}" fill-opacity=".10"/>
+      <path d="${d}" fill="none" stroke="${col}" stroke-width="2" vector-effect="non-scaling-stroke"/>
+      <circle cx="${X(endT)}" cy="${Y(c[c.length - 1][1])}" r="3.5" fill="${col}"/>`;
+  }
+
+  function render() {
+    $("mode").textContent = S.trade === "real" ? "REAL MONEY · live" : S.trade === "dry-run" ? "dry run · real quotes" : S.feed === "live" ? "paper · live data" : "paper · simulated market";
+    $("mode").classList.toggle("live", S.feed === "live");
+    $("kBal").textContent = money(S.balance); $("kTrades").textContent = S.trades; $("kWins").textContent = S.wins; $("kLoss").textContent = S.losses;
+    const st = $("status");
+    st.className = "status " + (S.status === "running" ? "" : S.status);
+    $("statusText").textContent = (S.status === "idle" ? "waiting" : S.status === "halted" ? "halted" : S.status) + " · " + S.clock;
+    const a = $("action");
+    if (S.action) { a.textContent = S.action.text; a.style.setProperty("--c", ACTION_COLOR[S.action.k] || "var(--muted)"); }
+    renderAgents();
+
+    $("checked").textContent = "checked " + S.checked;
+    const chips = S.chips.slice(0, 4);
+    while (chips.length < 4) chips.push(null);
+    $("chips").innerHTML = chips.map((c) => c ? `<div class="chip ${c.st}${c.isNew ? " new" : ""}"><div class="s">${esc(c.sym)}</div><div class="m">${esc(c.chip)}</div></div>` : `<div class="chip empty"><div class="s">&nbsp;</div><div class="m">scanning…</div></div>`).join("");
+    S.chips.forEach((c) => (c.isNew = false));
+
+    const r = S.lastRug;
+    $("rugLbl").innerHTML = r ? `rug check<br>${r.e === "pass" ? "pass" : "filtered"} ${esc(r.sym)}` : "rug check<br>waiting";
+    const nOpen = Object.keys(S.positions).length;
+    const fp = S.focus != null ? S.positions[S.focus] : null;
+    $("execLbl").innerHTML = nOpen ? `executor<br>live ${esc(fp ? fp.sym : Object.values(S.positions)[0].sym)}${nOpen > 1 ? " +" + (nOpen - 1) : ""}` : "executor<br>flat";
+    renderSpark();
+
+    $("tRugV").textContent = S.filtered; $("tRugS").textContent = "+ " + S.skipped + " skipped";
+    if (S.sizer) { $("tSizeV").textContent = S.sizer.pct.toFixed(1) + "% eq"; $("tSizeS").textContent = money(S.sizer.usd) + " · " + S.sizer.sym; }
+    $("tLogV").textContent = "line #" + S.line;
+    if (S.lastClose != null) { const v = $("tEqV"); v.textContent = smoney(S.lastClose); v.className = "v " + (S.lastClose >= 0 ? "pos" : "neg"); }
+    $("tSize").classList.toggle("on", S.active === "size"); $("tRug").classList.toggle("on", S.active === "rug"); $("tLog").classList.toggle("on", S.active === "log" || S.active === "exec");
+
+    // trade card
+    const id = S.focus, p = id != null ? (S.positions[id] || S.closed[id]) : null;
+    if (p) {
+      const x = p.exit, open = !x;
+      $("tBadge").textContent = open ? "OPEN" : "CLOSED"; $("tBadge").className = "badge " + (open ? "open" : "closed");
+      $("tSym").textContent = p.sym; $("tSide").hidden = false;
+      const pn = $("tPnl");
+      if (open) { pn.textContent = spct(p.last) + " live"; pn.className = "pnl " + (p.last >= 0 ? "pos" : "neg"); }
+      else { pn.textContent = smoney(x.pnl_usd); pn.className = "pnl " + (x.pnl_usd >= 0 ? "pos" : "neg"); }
+      $("tEntry").textContent = price(p.price || p.entry);
+      $("tExit").textContent = open ? "open" : price(x.price) + " (" + spct(x.pnl_pct) + ")";
+      $("tSlip").textContent = (p.slip != null ? p.slip.toFixed(2) + "% in" : "–") + (x ? " · " + x.slip.toFixed(2) + "% out" : "");
+      $("tSz").textContent = (p.size_pct != null ? p.size_pct.toFixed(1) + "% of equity" : "–") + (p.usd ? " · " + money(p.usd) : "");
+      $("tStops").textContent = p.stop ? price(p.stop) + " / " + price(p.tp) : "–";
+      $("tReason").innerHTML = `<b>reason:</b> ${esc(p.reason || x?.entry_reason || "–")}<br><b>exit:</b> ${x ? esc(x.reason) + " · held " + x.held_min + "m" : "–"}`;
+    }
+
+    // tail
+    $("tailCount").textContent = S.line + " lines";
+    $("tail").innerHTML = S.tail.map((l, i) => `<div class="ln"><span>${hhmm(l.c)}</span><span class="${l.cls}">${l.k}</span><span>${esc(l.sym)}</span><span class="${l.vcls || ""}">${esc(l.v)}</span></div><div class="sub">${esc(l.sub)}${i === S.tail.length - 1 && S.status !== "morning" ? ' <span class="cur"></span>' : ""}</div>`).join("") || '<div class="empty-note">$ waiting for the first decision<span class="cur"></span></div>';
+
+    // result
+    const mx = Math.max(S.start, S.balance, 0.01);
+    $("barStart").style.width = (S.start / mx * 100) + "%"; $("barNow").style.width = (Math.max(S.balance, 0) / mx * 100) + "%";
+    $("barNow").classList.toggle("down", S.balance < S.start);
+    $("vStart").textContent = money(S.start); $("vNow").textContent = money(S.balance);
+    $("wW").textContent = S.wins + " W"; $("wL").textContent = S.losses + " L";
+    const ret = S.start ? (S.balance / S.start - 1) * 100 : 0;
+    $("wRet").textContent = spct(ret) + " on the night"; $("wRet").className = ret >= 0 ? "pos" : "neg";
+    const hrs = S.nightLen / 3600, [sh, sm] = (S.nightStart || "23:00").split(":").map(Number);
+    $("window").textContent = `one night · ${S.nightStart} → ${String((sh + hrs) % 24).padStart(2, "0")}:${String(sm).padStart(2, "0")}`;
+    renderCurve();
+    let peak = S.start, dd = 0; for (const [, v] of S.curve) { peak = Math.max(peak, v); dd = Math.max(dd, (1 - v / peak) * 100); }
+    $("costs").innerHTML = `<span>fees paid <b>${money(S.fees)}</b></span><span>open positions <b>${nOpen}</b></span><span>max drawdown (closed) <b>${dd.toFixed(1)}%</b></span>${S.halted ? `<span class="neg">${esc(S.halted)}</span>` : ""}`;
+
+    // log
+    $("log").innerHTML = S.log.length ? S.log.map((l, i) => `<div class="lr${i === 0 ? " newest" : ""}"><span class="tm">${hhmm(l.c)}</span><span class="kd ${l.cls}">${l.k}</span><span class="who">${esc(l.sym)}</span><span class="val ${l.vcls}">${esc(l.v)}</span><span class="why"><b>reason:</b> ${esc(l.why)}</span></div>`).join("") : '<div class="empty-note">Decisions appear here as the agents make them.</div>';
+
+    renderReport();
+  }
+
+  function renderReport() {
+    const m = S.morning;
+    if (!m) { $("repWhen").textContent = "ready at the end of the night"; $("report").innerHTML = '<div class="empty-note">The night’s totals, costs and the reasons behind every exit and filter land here when the night ends.</div>'; return; }
+    $("repWhen").textContent = "written " + S.clock;
+    const exitR = {}; for (const e of S.exits) { const k = e.reason.replace(/ \(.*\)$/, "").replace(/ \d+%$/, ""); exitR[k] = (exitR[k] || 0) + 1; }
+    const filt = Object.entries(m.filter_reasons || {}).sort((a, b) => b[1] - a[1]);
+    const ex = Object.entries(exitR).sort((a, b) => b[1] - a[1]);
+    const cell = (k, v, cls = "") => `<div class="cell"><div class="k">${k}</div><div class="v ${cls}">${v}</div></div>`;
+    let cmp = "";
+    if (cur && cur.run && runs) {
+      const twin = runs.find((r) => r.night === cur.run.night && r.rules !== cur.run.rules);
+      if (twin && twin.summary) cmp = `<div class="compare">Same market, ${esc(twin.rulesLabel)} rules: <b>${money(twin.summary.start)} → ${money(twin.summary.end)}</b> (${spct(twin.summary.return_pct)}), max drawdown ${twin.summary.max_drawdown_pct.toFixed(1)}%, ${twin.summary.trades} trades.</div>`;
+    }
+    $("report").innerHTML = `<div class="grid">
+        ${cell("Start → end", money(m.start) + " → " + money(m.end), m.end >= m.start ? "pos" : "neg")}
+        ${cell("Return", spct(m.return_pct), m.return_pct >= 0 ? "pos" : "neg")}
+        ${cell("Win rate", m.win_rate.toFixed(0) + "% · " + m.trades + " trades")}
+        ${cell("Expectancy / trade", smoney(m.expectancy_usd), m.expectancy_usd >= 0 ? "pos" : "neg")}
+        ${cell("Profit factor", m.profit_factor == null ? "∞" : m.profit_factor.toFixed(2))}
+        ${cell("Max drawdown", m.max_drawdown_pct.toFixed(1) + "%")}
+        ${cell("Fees paid", money(m.fees_usd))}
+        ${cell("Slippage paid", money(m.slippage_usd))}
+      </div>
+      <div class="why">
+        <div><h3>Why trades closed</h3><ul>${ex.map(([k, v]) => `<li><span>${esc(k)}</span><span>${v}</span></li>`).join("") || "<li><span>no trades</span><span></span></li>"}</ul></div>
+        <div><h3>Why tokens were filtered</h3><ul>${filt.map(([k, v]) => `<li><span>${esc(k)}</span><span>${v}</span></li>`).join("") || "<li><span>none</span><span></span></li>"}</ul></div>
+      </div>${cmp}`;
+  }
+
+  let dirty = false;
+  function schedule() { if (!dirty) { dirty = true; requestAnimationFrame(() => { dirty = false; render(); }); } }
+
+  // ---------------------------------------------------------------- replay
+  const runs = window.NIGHTSHIFT_RUNS || null;
+  let cur = null;
+  const SPEEDS = [60, 240, 960];
+  let speed = 240, playing = true, lastNow = 0;
+
+  function seg(id, items, value, onPick) {
+    const el = $(id);
+    el.innerHTML = items.map((it) => `<button type="button" data-v="${esc(it.v)}" aria-pressed="${String(it.v) === String(value)}">${esc(it.l)}</button>`).join("");
+    el.onclick = (e) => { const b = e.target.closest("button"); if (!b) return; [...el.children].forEach((c) => c.setAttribute("aria-pressed", String(c === b))); onPick(b.dataset.v); };
+  }
+
+  function loadRun(run) {
+    cur = { run, events: run.events, idx: 0, playT: 0 };
+    S = fresh();
+    $("scrub").max = String(run.nightLen || 28800);
+    stepTo(0, false);
+    $("note").textContent = run.note || "";
+    $("footR").textContent = run.foot || "";
+    playing = true; $("btnPlay").textContent = "Pause";
+    schedule();
+  }
+
+  function stepTo(t, fx) {
+    const ev = cur.events;
+    let n = 0;
+    const start = cur.idx;
+    while (cur.idx < ev.length && ev[cur.idx].t <= t) cur.idx++;
+    const count = cur.idx - start;
+    for (let i = start; i < cur.idx; i++) { apply(ev[i], fx && count - (i - start) <= 4); n++; }
+    cur.playT = t;
+    if (n === 0 && ev[0] && t >= 0) { S.t = t; }
+    S.clock = clockAt(t);
+    return n;
+  }
+  function clockAt(t) {
+    const [h, m] = (S.nightStart || "23:00").split(":").map(Number);
+    const s = Math.floor(h * 3600 + m * 60 + Math.max(t, 0)) % 86400;
+    return [Math.floor(s / 3600), Math.floor(s % 3600 / 60), s % 60].map((x) => String(x).padStart(2, "0")).join(":");
+  }
+  function seek(t) {
+    if (t < cur.playT) { S = fresh(); cur.idx = 0; }
+    stepTo(t, false);
+    schedule();
+  }
+  function frame(now) {
+    const dt = lastNow ? Math.min(now - lastNow, 250) : 0; lastNow = now;
+    if (cur && playing) {
+      const end = cur.events.length ? cur.events[cur.events.length - 1].t : 0;
+      const t = Math.min(cur.playT + (dt / 1000) * speed, end);
+      stepTo(t, true);
+      if (cur.idx >= cur.events.length) { playing = false; $("btnPlay").textContent = "Replay"; }
+      $("scrub").value = String(t);
+      $("scrubClock").textContent = hhmm(clockAt(t));
+      schedule();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  function setupReplay(list) {
+    $("strip").hidden = false;
+    const nights = [...new Map(list.map((r) => [r.night, r.nightLabel])).entries()];
+    const rules = [...new Map(list.map((r) => [r.rules, r.rulesLabel])).entries()];
+    let pickN = list[0].night, pickR = list[0].rules;
+    const pick = () => loadRun(list.find((r) => r.night === pickN && r.rules === pickR) || list.find((r) => r.night === pickN) || list[0]);
+    seg("segNight", nights.map(([v, l]) => ({ v, l })), pickN, (v) => { pickN = v; pick(); });
+    seg("segRules", rules.map(([v, l]) => ({ v, l })), pickR, (v) => { pickR = v; pick(); });
+    seg("segSpeed", SPEEDS.map((v) => ({ v, l: v + "×" })), speed, (v) => { speed = Number(v); });
+    $("segNight").parentElement.hidden = nights.length < 2;
+    $("segRules").parentElement.hidden = rules.length < 2;
+    pick();
+  }
+
+  $("btnPlay").onclick = () => {
+    if (!cur) return;
+    if (cur.idx >= cur.events.length) { seek(0); playing = true; }
+    else playing = !playing;
+    $("btnPlay").textContent = playing ? "Pause" : "Play";
+  };
+  $("btnMorning").onclick = () => { if (!cur) return; const end = cur.events.length ? cur.events[cur.events.length - 1].t : 0; seek(end); $("scrub").value = String(end); };
+  $("scrub").oninput = (e) => { if (!cur) return; playing = false; $("btnPlay").textContent = "Play"; seek(Number(e.target.value)); $("scrubClock").textContent = hhmm(clockAt(Number(e.target.value))); };
+  $("fileIn").onchange = async (e) => {
+    const f = e.target.files && e.target.files[0]; if (!f) return;
+    try {
+      const text = await f.text();
+      const events = text.split(/\r?\n/).filter((l) => l.trim()).map((l) => JSON.parse(l));
+      if (!events.length || !events.some((x) => x.e === "start")) throw new Error("no start event");
+      const st = events.find((x) => x.e === "start");
+      const mo = events.find((x) => x.e === "morning");
+      const nightLen = st.config?.run ? st.config.run.night_hours * 3600 : (mo ? mo.t : events[events.length - 1].t);
+      setupReplay([{ night: "file", nightLabel: f.name, rules: st.name || "file", rulesLabel: st.name || "your log", events, nightLen, summary: mo?.stats,
+        note: `Replaying ${f.name}: ${events.length} events from your own run.`, foot: st.feed === "live" ? "live market data, paper fills" : "simulated market" }]);
+    } catch (err) {
+      $("note").textContent = "That file isn’t a Nightshift log (one JSON event per line, starting with a \"start\" event). " + err.message;
+    }
+  };
+
+  // ---------------------------------------------------------------- boot
+  renderAgents();
+  if (runs && runs.length) {
+    setupReplay(runs);
+  } else if (location.protocol.startsWith("http") && window.EventSource) {
+    const es = new EventSource("/events");
+    es.addEventListener("batch", (m) => { for (const e of JSON.parse(m.data)) apply(e, false); schedule(); });
+    es.onmessage = (m) => { apply(JSON.parse(m.data), true); schedule(); };
+    es.onerror = () => { $("footR").textContent = "stream disconnected · retrying"; };
+    es.onopen = () => { $("footR").textContent = "connected to the engine"; };
+    $("strip").hidden = false;
+    ["segNight", "segRules", "segSpeed"].forEach((id) => ($(id).parentElement.hidden = true));
+    $("btnPlay").parentElement.hidden = true; $("scrub").parentElement.hidden = true;
+    $("note").textContent = "Streaming from the local engine. Open a night.jsonl to replay a finished night instead.";
+  } else {
+    $("strip").hidden = false;
+    ["segNight", "segRules", "segSpeed"].forEach((id) => ($(id).parentElement.hidden = true));
+    $("note").textContent = "No engine connected. Open a night.jsonl from your logs folder to replay it.";
+  }
+  schedule();
+  requestAnimationFrame(frame);
+})();
+</script>

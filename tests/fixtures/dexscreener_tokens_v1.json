@@ -1,0 +1,49 @@
+[
+  {
+    "chainId": "solana",
+    "dexId": "raydium",
+    "url": "https://dexscreener.com/solana/pairaaa",
+    "pairAddress": "PairAAA111",
+    "baseToken": {"address": "MintFroth111", "name": "Froth", "symbol": "froth"},
+    "quoteToken": {"address": "So11111111111111111111111111111111111111112", "name": "Wrapped SOL", "symbol": "SOL"},
+    "priceNative": "0.0000611",
+    "priceUsd": "0.01111",
+    "txns": {"m5": {"buys": 144, "sells": 56}, "h1": {"buys": 610, "sells": 402}, "h6": {"buys": 2100, "sells": 1900}, "h24": {"buys": 5100, "sells": 4700}},
+    "volume": {"m5": 18400.5, "h1": 48000.0, "h6": 210000, "h24": 520000},
+    "priceChange": {"m5": 6.7, "h1": 21.3, "h6": 80.1, "h24": 140.0},
+    "liquidity": {"usd": 61234.12, "base": 2755000, "quote": 168.2},
+    "fdv": 1111000,
+    "marketCap": 1111000,
+    "pairCreatedAt": 1793142000000
+  },
+  {
+    "chainId": "solana",
+    "dexId": "meteora",
+    "pairAddress": "PairAAA222",
+    "baseToken": {"address": "MintFroth111", "name": "Froth", "symbol": "froth"},
+    "quoteToken": {"address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v", "symbol": "USDC"},
+    "priceUsd": "0.01109",
+    "txns": {"m5": {"buys": 3, "sells": 1}},
+    "volume": {"m5": 120, "h1": 900},
+    "liquidity": {"usd": 4100.0},
+    "pairCreatedAt": 1793143000000
+  },
+  {
+    "chainId": "solana",
+    "dexId": "pumpswap",
+    "pairAddress": "PairBBB333",
+    "baseToken": {"address": "MintDozy222", "name": "Dozy", "symbol": "DOZY"},
+    "quoteToken": {"address": "So11111111111111111111111111111111111111112", "symbol": "SOL"},
+    "priceUsd": "0.5547",
+    "txns": {"m5": {"buys": 40, "sells": 38}},
+    "volume": {"m5": 2300, "h1": 12000},
+    "liquidity": {"usd": 22000},
+    "pairCreatedAt": 1793145000000
+  },
+  {
+    "chainId": "solana",
+    "pairAddress": "BrokenPair",
+    "baseToken": {"address": "MintBroken"},
+    "priceUsd": null
+  }
+]

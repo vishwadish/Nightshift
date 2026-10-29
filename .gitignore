@@ -1,0 +1,22 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+# run output and live state (positions, STOP/FLATTEN files): trade logs, market tapes, caches
+logs/*
+!logs/.gitkeep
+# ...except the written research reports (the numbers behind the rules), not their raw data
+!logs/research/
+logs/research/*
+!logs/research/*.md
+state/
+state-*/
+# Telegram chat exports (private conversations, ~2 GB)
+telegram/
+# generated (tools/build_demo.py)
+dist/
+*.tmp
+# never commit a wallet, even an encrypted one
+*.keystore.json
+wallet*.json
+.env

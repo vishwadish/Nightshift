@@ -1,0 +1,14 @@
+# The same rules on other chains' markets (tools/chains.sh): paper trading on live data, nothing is ever sent.
+# Each chain runs these rule sets in its own process (one feed per chain); the Solana side is config/compare.toml's
+# lanes of the same id, so `router` here is what real money runs on Solana, unchanged, and `main` the 28 Oct
+# live rules. Only the costs differ, and only because the chains do: each pool's own fee from GoPlus where it
+# knows the pool (else 1% a side, 0.3% from $1M), the token's buy/sell tax, and that chain's network fee.
+
+[[run]]
+id = "main"
+name = "Live rules (28 Oct)"
+
+[[run]]
+id = "router"
+name = "One wallet, rules per token"
+set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100"]

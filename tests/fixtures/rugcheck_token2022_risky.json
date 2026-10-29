@@ -1,0 +1,188 @@
+{
+ "mint": "3GPqN3zGzQmiyMFNZh9Vb6DwiA7G6KtN3Hy61x1bAu6a",
+ "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+ "token": {
+  "mintAuthority": null,
+  "supply": 949523758101682,
+  "decimals": 6,
+  "isInitialized": true,
+  "freezeAuthority": null
+ },
+ "token_extensions": {
+  "nonTransferable": false,
+  "transferFeeConfig": {
+   "transferFeeConfigAuthority": "5KXDF6QnqhBj72hDtJNkkpFaQVUfbFXNybMsp3DiK6tD",
+   "withdrawWithheldAuthority": "5KXDF6QnqhBj72hDtJNkkpFaQVUfbFXNybMsp3DiK6tD",
+   "withheldAmount": 6989817218411,
+   "olderTransferFee": {
+    "epoch": 1069,
+    "maximumFee": 1000000000000000,
+    "transferFeeBasisPoints": 100
+   },
+   "newerTransferFee": {
+    "epoch": 1069,
+    "maximumFee": 1000000000000000,
+    "transferFeeBasisPoints": 100
+   }
+  },
+  "defaultAccountState": null,
+  "permanentDelegate": null,
+  "metadataPointer": {
+   "authority": null,
+   "metadataAddress": "3GPqN3zGzQmiyMFNZh9Vb6DwiA7G6KtN3Hy61x1bAu6a"
+  },
+  "groupPointer": null,
+  "groupMemberPointer": null,
+  "tokenMetadata": {
+   "authority": "WLHv2UAZm6z4KyaaELi5pjdbJh6RESMva1Rnn8pJVVh",
+   "mint": "3GPqN3zGzQmiyMFNZh9Vb6DwiA7G6KtN3Hy61x1bAu6a",
+   "name": "Rules",
+   "symbol": "RULES",
+   "uri": "",
+   "additionalMetadata": {}
+  },
+  "mintCloseAuthority": null,
+  "confidentialTransferMint": null,
+  "interestBearingConfig": null,
+  "transferHook": null,
+  "confidentialTransferFeeConfig": null,
+  "tokenGroup": null,
+  "tokenGroupMember": null,
+  "scaledUiAmountConfig": null,
+  "pausableConfig": null
+ },
+ "transferFee": {
+  "pct": 0,
+  "maxAmount": 0,
+  "authority": "11111111111111111111111111111111"
+ },
+ "insiderNetworks": [
+  {
+   "id": "useful-rose-crow",
+   "size": 6,
+   "type": "transfer",
+   "tokenAmount": 17821978179802,
+   "currentHolding": 672872335791,
+   "activeAccounts": 6
+  },
+  {
+   "id": "smart-auburn-falcon",
+   "size": 74,
+   "type": "transfer",
+   "tokenAmount": 14361969536735,
+   "currentHolding": 14395606278407,
+   "activeAccounts": 74
+  }
+ ],
+ "graphInsidersDetected": 80,
+ "totalHolders": 403,
+ "rugged": false,
+ "risks": [
+  {
+   "name": "Low Liquidity",
+   "value": "$2164.72",
+   "description": "Low amount of liquidity in the token pool",
+   "score": 835,
+   "level": "warn"
+  }
+ ],
+ "score_normalised": 20,
+ "creatorBalance": 0,
+ "lockers": {
+  "hPYsjf6LwtRhrxm7RSsRVZ7zsszJvMgMuPomenz6tRL": {
+   "programID": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+   "tokenAccount": "11111111111111111111111111111111",
+   "owner": "675kPX9MHTjS2zt1qfr1NYHuzeLXfQM9H24wFSUt1Mp8",
+   "uri": "https://raydium.io/liquidity/increase/?mode=add&pool_id=J8ZH48i5QD8ZjXScwHa23Piu5fnNbQGRPATcxjXSp53H",
+   "unlockDate": 0,
+   "usdcLocked": 4207.717947693875,
+   "type": "raydium_locker"
+  }
+ },
+ "markets": [
+  {
+   "pubkey": "J8ZH48i5QD8ZjXScwHa23Piu5fnNbQGRPATcxjXSp53H",
+   "marketType": "raydium_cpmm",
+   "liquidityA": "6DDtp4QVHFyrJA19z7DjRDsxgFYo5f4m7WJSyxMxtfPm",
+   "liquidityB": "71H5Ks9QN8pu8mi2zzxgohTTuiCDQML4J4HdLMsGL9eA",
+   "lp": {
+    "lpLockedPct": 100,
+    "lpLocked": 107250945619684
+   }
+  }
+ ],
+ "topHolders": [
+  {
+   "address": "6DDtp4QVHFyrJA19z7DjRDsxgFYo5f4m7WJSyxMxtfPm",
+   "owner": "GpMZbSM2GgvTKHJirzeGfMFoaZ8UR2X7F4v8vHTvxFbL",
+   "pct": 88.463118541333,
+   "insider": false
+  },
+  {
+   "address": "AqurqxG4wzkLVLQbUDA4ZKUoVaJddkdLcqwGdYhV4Yns",
+   "owner": "Gnsv2cXXY4oRgHpv9DCaTJ41LUkjP3pA6sHXrw2NMSxr",
+   "pct": 6.088685657128119,
+   "insider": false
+  },
+  {
+   "address": "D6duJiPLsSqj4ZB6Prr3tHFw1fbnB7f5cTUarQfKyy8z",
+   "owner": "7pwEJMeBW5Ja8FKa9Y9eMoN6TWKssmLhWQ4Z4drm4dGg",
+   "pct": 2.317257243458859,
+   "insider": false
+  },
+  {
+   "address": "5kFTj6SFHjZ1Qm4Hq9CXpE5wScL3rqjbS2BicLvH7JZj",
+   "owner": "Ar2Y6o1QmrRAskjii1cRfijeKugHH13ycxW5cd7rro1x",
+   "pct": 1.503977182675057,
+   "insider": false
+  },
+  {
+   "address": "84PtGbByw9ciAWnqvNeiSFrFdadfHNRaETmxMTuXF1tE",
+   "owner": "6RhAXayYfV2MycrncaxG2j4d9bevoYnahtxXggUgmB56",
+   "pct": 1.2506666349444093,
+   "insider": false
+  },
+  {
+   "address": "56NJnpqQVbDifWWBFKvfooNdkLAFkY7cEgFkGvGRQCnj",
+   "owner": "GHoJLEzik3QrdFBEEYUvhHi3f12PQ2ZC3Eg99ACebh9z",
+   "pct": 1.0619368673425233,
+   "insider": false
+  },
+  {
+   "address": "8q2kzkuoS48oCXtgBSjCjfbN2wL7sKcccPgJVZBMpJeo",
+   "owner": "9T7rX7jt6MB7gdviqtqzQtVZ4r2KNzkdafnyLCzpuUHR",
+   "pct": 1.0572978792133516,
+   "insider": false
+  },
+  {
+   "address": "4oNNgKs6bsZGhdMfEVNMv5ir2Tj4RpSRgBNdZM5uuzKY",
+   "owner": "9cpucLjzevwtGumiX2x46jr9KYCNQA9QbceEbEB2FVqR",
+   "pct": 0.9321847626851202,
+   "insider": false
+  },
+  {
+   "address": "J93PHDEcnT6FtE92561HT73EDfnQo61i65UPYcMg42KN",
+   "owner": "5aLY85pyxiuX3fd4RgM3Yc1e3MAL6b7UgaZz6MS3JUfG",
+   "pct": 0.9131168175185906,
+   "insider": false
+  },
+  {
+   "address": "AewP29y7MjgjRDH1WPtDZQzR4Tg3yvcDWvQC7Z3uVQP4",
+   "owner": "BM9CcyErJcu2mjrFvUsRRrD3snGeHDDVirJLvL6EjvMN",
+   "pct": 0.8285590339455735,
+   "insider": false
+  },
+  {
+   "address": "AqED1JAd6ELRqgsqis8z7BWgsjpVjnRGmT2WZWiQGBSL",
+   "owner": "GQdkCGxqLxuec4XREq4WbZHzVnNwzHJkMDv9SpitQje9",
+   "pct": 0.6684572760441977,
+   "insider": false
+  },
+  {
+   "address": "AgbN1d8tDXhkW7eWTt5Ti3Qt7xgZSB8LyKZnfBe3nMd2",
+   "owner": "555MtQMCqmrCdocokweLmUja22W9R8kMgyLDv1wEpump",
+   "pct": 0.6655765788696809,
+   "insider": false
+  }
+ ]
+}

@@ -1,0 +1,14 @@
+# The wild playbook of config/playbooks.toml, entering only 21:00-07:00 on this computer's clock (Eastern), and no
+# quick playbook: tokens in pools of $133k+ are skipped. Why (tools/research/overnight.py, 29 Oct, 30 days of
+# CoinGecko candles, 466 tokens): the wild rules made +0.27% a trade overnight against -1.84% in the day (19 of 30
+# nights better, both halves of the month), while the quick rules lost ~1% a trade at every hour. Paper first:
+# compare.toml lane `night_wild`. Keep the wild `set` in step with config/playbooks.toml.
+
+[[playbook]]
+name = "wild"
+match = {max_liq = 133000}
+set = ["scanner.require_vol=false", "rug.max_insider_pct=12", "exec.stop_mode=fixed", "exec.stop_pct=30",
+       "exec.stop_max_pct=30", "exec.trail_pct=30", "exec.trail_vol_mult=0", "exec.take_profit_pct=0",
+       "exec.take_profit_r=99", "exec.ladder=[[50,0.33],[95,0.5]]", "exec.trail_after_r=1.67", "exec.time_stop_min=240",
+       "exec.max_concurrent=7", "sizer.mode=fixed_pct", "sizer.fixed_pct=10", "sizer.max_position_pct=10",
+       "risk.entry_hours=21-7"]

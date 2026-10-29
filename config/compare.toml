@@ -1,0 +1,107 @@
+# Rule sets that run side by side in one process: `run --trade dry-run --compare config/compare.toml --serve`
+# (tools/dryrun.sh does this). They share one market feed, so they see the same tokens at the same moment; the console
+# switches between them, and /experiments compares them. Each run keeps its own state folder (state-<id>) and log
+# (<log dir>/<id>-<time>.jsonl). Real money is not allowed here: several rule sets can't share one real wallet.
+#
+# `set` takes the same SECTION.KEY=VALUE overrides as `run --set`, on top of config/live.toml (or --config).
+# The first run is the baseline: the one real money uses, and the one the others must beat on /experiments.
+
+# config/live.toml as it is: chosen 28 Oct from 3,000 combinations, using only settings that helped on both the
+# overnight and the day tapes (spike 2x, all out at +15%, 45-min limit, no volume-fade or flat exits).
+[[run]]
+id = "main"
+name = "Live rules (28 Oct)"
+
+# 28 Oct evening (tools/research/wild3.py, logs/research/): every spike bought at the first flag, whatever the rules
+# said, made +0.5%/trade selling in steps but -2.7% with the +15% target, carried by 9 runners (+90% to +410%). The
+# live rules never get those: they wait ~8 min to measure volatility (the runners had moved by then), and 4 of the 9
+# have insiders over 8%. These two buy on the first clean spike (fixed 30% stop, no volatility wait), allow insiders up
+# to 12%, use 5 slots of $10, and differ only in the exits. Replayed on 28 Oct (picked with hindsight, one day):
+# steps +$10.01, +15% target +$12.26 per $100; the live rules +$1.33. Real quotes will show what replays can't: in a
+# fast pump the Jupiter quote may run past the 4% chase cap.
+[[run]]
+id = "fast_steps"
+name = "Fast + sell in steps"
+set = ["scanner.require_vol=false", "rug.max_insider_pct=12", "exec.stop_mode=fixed", "exec.stop_pct=30",
+       "exec.stop_max_pct=30", "exec.take_profit_pct=0", "exec.take_profit_r=99", "exec.ladder=[[50,0.33],[95,0.5]]",
+       "exec.trail_after_r=1.67", "exec.trail_pct=30", "exec.trail_vol_mult=0", "exec.time_stop_min=240",
+       "exec.max_concurrent=5", "sizer.mode=fixed_pct", "sizer.fixed_pct=10", "sizer.max_position_pct=10"]
+
+[[run]]
+id = "fast_tp15"
+name = "Fast + sell at +15%"
+set = ["scanner.require_vol=false", "scanner.max_entry_vol_pct=0", "scanner.max_run_up_pct=10", "rug.max_insider_pct=12",
+       "exec.stop_mode=fixed", "exec.stop_pct=30", "exec.stop_max_pct=30", "exec.trail_pct=30", "exec.trail_vol_mult=0",
+       "exec.max_concurrent=5", "sizer.mode=fixed_pct", "sizer.fixed_pct=10", "sizer.max_position_pct=10"]
+
+# One wallet, the rules picked per token (config/playbooks.toml): pools under $133k get the fast entry and selling in
+# steps (fast_steps' rules), bigger ones the fast entry and the +15% target (fast_tp15's). 10 slots in all (wild up to
+# 7, quick up to 5) and up to $100 in tokens, as real money runs it since 29 Oct. Replayed on 28 Oct: +$24.14 per $100 (+$13.11 / +$11.03), both single fast rule sets lower. This is the
+# one-wallet candidate: if it beats each of them live, it's what real money should run.
+[[run]]
+id = "router"
+name = "One wallet, rules per token"
+set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100"]
+
+# The same one-wallet rules, but the watched tokens' price, volume and buys/sells come from Jupiter (15 s fresh)
+# instead of DexScreener (35 s): on 29 Oct Jupiter showed 126 of 131 moves of 1%+ first, by a median of 30 s. Liquidity
+# and pool age stay DexScreener's, so the $ thresholds mean the same. If it buys earlier and better than `router`,
+# real money switches with --set run.prices=jupiter.
+[[run]]
+id = "router_jup"
+name = "One wallet, Jupiter data"
+set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "run.prices=jupiter"]
+
+# Insider Calls (@inside_calls), its 60 most recent calls with price history, after 2% costs and +30% / -15% / 60 min:
+# +5.3% a trade buying 1 min after the post, +2.0% at 3 min, +2.3% at 5 min (the older half did much better than the
+# newer). This rule set buys only that channel's posted contract addresses, as fast as the rules allow: no signals of
+# its own, no 8-minute volatility wait (fixed 15% stop), the full rug check and the 60-minute minimum age, and the
+# backtest's exits. Posts that name only a $TICKER, without an address, are not bought.
+[[run]]
+id = "calls"
+name = "Insider Calls (buy if safe)"
+set = ["telegram.mode=buy", 'telegram.buy_from=["inside_calls"]', "scanner.min_vol_spike=1000", "scanner.require_vol=false",
+       "exec.take_profit_pct=30", "exec.tp1_r=0", "exec.trail_after_r=99", "exec.time_stop_min=60",
+       "exec.volume_fade_exit=0", "exec.flat_time_stop_min=0"]
+
+# Launch checks (29 Oct, the user's go-ahead to test them on paper first): the router rules plus a look at each
+# flagged token's first 5 blocks (Helius). Bundles: wallets that bought in a block of 4+ buys; the creator's own
+# launch buy; snipers: the other early buyers. On the 36 tokens traded 28-29 Oct, bundles <= 20% and creator <= 10%
+# kept 16 tokens averaging +1.3% a trade and refused 20 averaging -7.7%; snipers alone were mixed, hence two lanes.
+# These lanes and the others also watch pump.fun graduations as they happen (PumpPortal, tools/dryrun.sh).
+[[run]]
+id = "router_launch"
+name = "One wallet + launch checks"
+set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100",
+       "rug.max_launch_bundle_pct=20", "rug.max_launch_dev_pct=10"]
+
+[[run]]
+id = "router_snipers"
+name = "One wallet + launch + sniper checks"
+set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100",
+       "rug.max_launch_bundle_pct=20", "rug.max_launch_dev_pct=10", "rug.max_launch_sniper_pct=10"]
+
+# Trading hours (29 Oct, the user asked whether running only overnight pays; tools/research/overnight.py): on 30 days
+# of candles, overnight (21:00-07:00 Eastern) beat the day for the wild rules (+0.27% against -1.84% a trade) and made
+# no difference for the quick rules (-1% at every hour). Two lanes, from the night of 29 Oct:
+[[run]]
+id = "night_only"
+name = "Rules per token, 9 pm - 7 am only"
+set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "risk.entry_hours=21-7"]
+
+[[run]]
+id = "night_wild"
+name = "Small pools only, 9 pm - 7 am"
+set = ["run.playbooks=config/playbooks_night.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100"]
+
+# The next real-money settings, frozen (29 Oct audit; tools/real.sh runs the same on the wallet): small size, few slots,
+# account limits a restart can't reset, one trade per token a day, strict safety, launch checks. Real money waits for
+# this lane to pass the gate in GOING_LIVE.md ("Before real money again"). Don't edit it while it's being judged.
+[[run]]
+id = "real_next"
+name = "Next real settings (frozen)"
+set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=3",
+       'run.playbook_override=["exec.max_concurrent=2","sizer.fixed_pct=3","sizer.max_position_pct=3"]',
+       "live.max_exposure_usd=20", "live.max_position_usd=5", "sizer.min_ticket_usd=2",
+       "risk.daily_loss_pct=5", "risk.max_drawdown_pct=15", "risk.one_trade_per_token_day=true",
+       "rug.max_launch_bundle_pct=20", "rug.max_launch_dev_pct=10"]

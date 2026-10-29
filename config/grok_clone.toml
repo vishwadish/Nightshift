@@ -1,0 +1,49 @@
+# The original "Grok Bot Terminal" rules, as reverse-engineered from its log lines.
+# Use this to compare against nightshift.toml on the same simulated nights.
+[run]
+name = "grok_clone"
+start_balance = 44.82
+
+[scanner]
+min_vol_spike = 3.0
+min_buy_share = 0.65
+new_pair_max_age_min = 10
+min_liquidity_usd = 5000
+
+[rug]
+min_liquidity_usd = 5000
+min_lp_locked_pct = 80        # "LP 86-94% locked" passed
+min_lp_lock_days = 1          # "LP locked 2h only" failed
+max_dev_wallet_pct = 5        # "dev wallet 3%" passed, 31% failed
+max_dev_sold_pct_15m = 20     # "dev sold 40% in 3m" failed
+max_top10_pct = 100           # not checked in the original
+require_mint_revoked = false
+require_freeze_revoked = false
+fail_on_unknown = false
+
+[sizer]
+mode = "conviction"           # 24-44% of equity per trade
+conviction_min_pct = 24
+conviction_max_pct = 44
+max_position_pct = 44
+max_pool_impact_pct = 100     # no depth cap: only the 2% slippage cap applies
+min_ticket_usd = 1.0
+
+[exec]
+slippage_cap_pct = 2.0
+dex_fee_pct = 0.25
+network_fee_usd = 0.02
+stop_pct = 7                  # "stop 6% / 7% / 13% hit"
+take_profit_r = 2.5           # "take-profit 2R / 3R"
+trail_after_r = 1.0
+trail_pct = 10
+time_stop_min = 240
+volume_fade_exit = 0.4        # "volume faded 60%"
+max_concurrent = 1            # one trade at a time on the dashboard
+cooldown_min = 30
+max_chase_pct = 100          # no chase guard in the original
+
+[risk]
+kill_switch_dd_pct = 100      # none
+max_trades_per_hour = 60
+

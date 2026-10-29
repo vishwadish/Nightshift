@@ -1,0 +1,5 @@
+# Only needed for live trading (wallet, signing, Jupiter). Sim and paper modes stay stdlib-only.
+# Install into the project's own venv so nothing touches your system / Anaconda Python:
+#   python3 -m venv .venv && .venv/bin/pip install --only-binary=:all: -r requirements-live.txt
+solders==0.29.0
+cryptography==48.0.1

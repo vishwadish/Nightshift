@@ -1,0 +1,39 @@
+# One wallet, the rules picked per token: `run --set run.playbooks=config/playbooks.toml` (or the `router` rule set in
+# config/compare.toml). When the scanner flags a token, the first playbook whose `match` fits takes it, and that
+# playbook's rules decide everything about the trade: its checks, rug limits, stop, size, exits and its own slot count.
+# The session's limits still cover the whole wallet: exec.max_concurrent (all playbooks together), the trades-per-hour
+# cap, the losing-streak pause and the kill switch. `set` takes the same SECTION.KEY=VALUE overrides as `run --set`,
+# on top of config/live.toml.
+#
+# match keys (all optional; a token matches when every one holds):
+#   min_liq / max_liq        pool liquidity, $
+#   min_age_h / max_age_h    pair age, hours
+#   min_vol / max_vol        volatility, % per 10 min (only once it's measured)
+#   vol_known                true: measured, false: not yet (a token in its first ~8 minutes on the feed)
+#   min_flow / max_flow      5-min volume / pool liquidity (busy pools are where the runners and the dumps are)
+#
+# Why these two (28 Oct, tools/research/scenarios.py and router.py): of 202 spikes, the 8 runners (+50% or more) and
+# the 16 dumps and rugs nearly all came from pools under ~$133k. There, selling in steps paid for the dumps and the
+# +15% target lost (-$3.95). Bigger pools moved in smaller pops, where the +15% target did well. Both need the fast
+# entry (no 8-minute volatility wait) and the 30% stop. Replayed on 28 Oct with pool-size costs: +$13.11 in the morning
+# and +$11.03 later per $100 (14 trades, 10 wins; one +76% gap is $7.60 of it), against +$1.41 for the live rules.
+# Chosen after looking at that day: it has to win live before real money uses it.
+#
+# Slots (29 Oct, the user's call after the first real night): 10 open at once in all (run with
+# exec.max_concurrent=10 and live.max_exposure_usd=100), wild up to 7 of them, quick up to 5. The first night
+# wild was full 39 times with 3 slots; its trades run up to 4 h.
+
+[[playbook]]
+name = "wild"               # small pools: lottery tickets. Sell in steps, ride the runners
+match = {max_liq = 133000}
+set = ["scanner.require_vol=false", "rug.max_insider_pct=12", "exec.stop_mode=fixed", "exec.stop_pct=30",
+       "exec.stop_max_pct=30", "exec.trail_pct=30", "exec.trail_vol_mult=0", "exec.take_profit_pct=0",
+       "exec.take_profit_r=99", "exec.ladder=[[50,0.33],[95,0.5]]", "exec.trail_after_r=1.67", "exec.time_stop_min=240",
+       "exec.max_concurrent=7", "sizer.mode=fixed_pct", "sizer.fixed_pct=10", "sizer.max_position_pct=10"]
+
+[[playbook]]
+name = "quick"              # everything bigger: take the +15% pop
+match = {}
+set = ["scanner.require_vol=false", "scanner.max_entry_vol_pct=0", "scanner.max_run_up_pct=10", "rug.max_insider_pct=12",
+       "exec.stop_mode=fixed", "exec.stop_pct=30", "exec.stop_max_pct=30", "exec.trail_pct=30", "exec.trail_vol_mult=0",
+       "exec.max_concurrent=5", "sizer.mode=fixed_pct", "sizer.fixed_pct=10", "sizer.max_position_pct=10"]

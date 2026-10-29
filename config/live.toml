@@ -1,0 +1,144 @@
+# Live preset: real Solana markets, real money (with --trade real) or real quotes (--trade dry-run).
+#
+# Calibrated on a live recording (2026-10-27, 15 s polls, tokens with >= $30k liquidity):
+#   10-min realised volatility: median 8%, p75 31%.
+#   A fixed 8% stop is touched by noise alone in 24% of random 10-min windows; 12% -> 11%; 20% -> 6%.
+#   Pools under $30k: stops hit 25-40% of the time and the p90 10-min drop is -43%. So: $30k minimum.
+# Small sample. Re-check after a couple of weeks of dry-run logs (see README "Tuning").
+#
+# Re-tuned 2026-10-28 on 6.9 h of 15 s tapes (~350 tokens): tuned on 3.3 h, then checked on 3.6 h it never saw.
+#   Breakouts over the 1h high: no edge after costs (~ -2%/trade, same as random entries); 1 win in 10 replayed
+#   breakout trades across both samples. Off.
+#   Spikes after the price already ran > 3% in 5 min: chasing. Spikes before the run were positive in both
+#   samples (event study, 60-min hold). So: no-chase filter on.
+#   Dip-buying (enable_dip) looked best in-sample (+7.6%/trade) and failed out of sample (-1.8%/trade, and a 3 h
+#   live dry run lost $3.53 of $100 on 11 trades, 2 wins). Off; kept in the code for further testing only.
+#
+# Re-tuned 2026-10-28 evening: 3,000 random combinations of 14 settings, chosen on the overnight tapes (6.1 h) and
+# checked on the day's (6.2 h). Winning on one half barely predicts the other (correlation +0.13), so no single best
+# combination is trusted; only settings that helped in BOTH halves, averaged over every other setting, changed:
+#   spike 2x (was 3x) · whole position out at +15% (was: half at +1R, then trail) · 45-min limit (was 90) ·
+#   no volume-fade exit and no 20-min "flat" exit (both cut trades that later paid) · breakouts stay off.
+#   Result: overnight +$2.86 on 7 trades (5 wins), day +$0.74 on 4 (2 wins); the old rules -$1.10 and -$0.06.
+#   Eleven trades: a direction, not a proven edge.
+
+[run]
+name = "live"
+feed = "live"
+start_balance = 44.82   # dry-run with an empty wallet only; real runs use the wallet balance
+tick_seconds = 15       # DexScreener updates these pairs every ~30 s; 15 s polling catches each change
+night_hours = 8         # 0 = run until Ctrl-C
+
+[scanner]
+min_liquidity_usd = 30000
+min_vol_spike = 2.0        # was 3: 2x was the best spike setting in both halves (28 Oct sweep)
+spike_min_buy_share = 0.58
+min_txns_5m = 40
+enable_new_pair = false    # brand-new pairs are sniper/bundler territory with the highest rug rate
+min_age_min = 60           # survived the launch dump; RugCheck insider data has filled in
+enable_breakout = false    # no edge on the overnight tapes (see top)
+breakout_min_spike = 1.5
+max_run_up_pct = 3         # ignore a spike if price already rose > 3% in the last 5 min: buy before the move
+run_up_window_min = 5
+enable_dip = false         # failed out of sample (see top)
+require_vol = true         # measure a token's noise before trading it (needs ~8 min of observation)
+max_entry_vol_pct = 14     # > 14% per 10 min: a stop we can afford would sit inside the noise
+min_entry_vol_pct = 2      # < 2% per 10 min can't pay a ~2% round trip (the paper bot once bought a stablecoin)
+vol_window_min = 15
+vol_horizon_min = 10
+
+[rug]
+min_liquidity_usd = 30000
+min_lp_locked_pct = 80
+min_lp_lock_days = 30
+max_dev_wallet_pct = 5
+max_dev_sold_pct_15m = 10
+max_top10_pct = 30
+max_rugcheck_score = 35
+max_insider_pct = 8
+min_holders = 400
+fail_on_unknown = true
+fail_on_danger_flags = true
+fail_on_risky_extensions = true
+fail_if_rugged = true
+
+[sizer]
+mode = "risk"
+risk_per_trade_pct = 1.0   # a stopped-out trade costs ~1% of equity (a rug can cost the whole position)
+max_position_pct = 10      # ...so this cap is the real worst case per trade
+max_pool_impact_pct = 0.5
+min_ticket_usd = 3.0
+
+[exec]
+stop_mode = "vol"
+stop_vol_mult = 2.0        # 2 sigma over 10 min
+stop_min_pct = 10
+stop_max_pct = 22
+stop_pct = 15              # fallback when volatility is unknown
+take_profit_r = 5          # hard take-profit in R; take_profit_pct below wins when set
+take_profit_pct = 15       # sell everything at +15%: 10-15% beat no target in both halves; 20-30% didn't
+tp1_r = 0                  # no half-sale at +1R (with a +15% target it only shrank the winners)
+tp1_fraction = 0.5
+be_buffer_pct = 2.0        # after a half-sale (tp1_r > 0) the stop moves to entry + 2% (both legs' fees)
+trail_after_r = 1.0
+trail_pct = 10             # trailing width floor
+trail_vol_mult = 1.5       # trail = clamp(1.5 sigma, 10%, 22%) from the high
+flat_time_stop_min = 0     # off (was 20): moves often start after 20 flat minutes
+flat_min_r = 0.5
+time_stop_min = 45         # was 90: 45 min was the best limit overnight and second-best in the day
+volume_fade_exit = 0       # off (was 0.35): "volume faded" sold 6 of the old rules' 6 trades, mostly early
+min_hold_min = 5
+liquidity_pull_exit_pct = 30
+slippage_cap_pct = 3.0     # max Jupiter priceImpact on entry. It includes pool fees (~1% per side on
+                           # pump.fun pools under ~$1M), so this is a cost cap, not just depth
+max_chase_pct = 4
+dex_fee_pct = 0.9          # paper model only: measured ~0.95%/side ($10 into a $121k pump.fun pool, 2026-10-27)
+dex_fee_tiers = [[0, 1.1], [133000, 0.33], [1000000, 0.1]]   # paper model only, by pool size: median $10 round trips
+                           # quoted by Jupiter on 28 Oct were 2.2% under $133k, 0.67% to $1M, 0.21% above
+network_fee_usd = 0.03     # paper model only: base + priority fee per swap
+max_concurrent = 3
+cooldown_min = 90
+latency_ticks = 1          # paper only; real orders go out on the tick they're decided
+vanish_grace_ticks = 2     # a pair must be missing for 3 polls (~45 s) before we treat it as rugged
+
+[risk]
+kill_switch_dd_pct = 12
+max_trades_per_hour = 6
+loss_streak = 4
+loss_streak_pause_min = 60
+
+[live]
+base = "USDC"              # trade from USDC: P&L in dollars, no SOL price exposure while flat
+keystore = "~/.config/nightshift/wallet.json"
+rpc_url = "https://api.mainnet-beta.solana.com"   # fallback only. Private RPC URLs carry a key: put them in
+                           # ~/.config/nightshift/settings.json {"rpc_url": ...} or $NIGHTSHIFT_RPC_URL
+rpc_rpm = 0                # auto: 100/min public, 300/min private
+jupiter_url = "https://api.jup.ag/swap/v2"
+jupiter_rpm = 300          # Developer plan: 600/min for the whole account (quotes + prices + lists); 0 = auto (55)
+sol_reserve = 0.05
+max_position_usd = 25      # start small: these two caps win over the sizer
+max_exposure_usd = 60
+buy_slippage_bps = 300
+sell_slippage_bps = 500
+emergency_slippage_bps = 2500
+exit_retries = 3
+priority_fee_cap_lamports = 300000   # <= 0.0003 SOL per swap
+simulate_before_sign = true
+max_sol_per_tx = 0.01
+sellability_check = true
+max_roundtrip_loss_pct = 4   # measured 1.9% on a $121k pool; above 4% costs eat a third of R
+reclaim_rent = true
+max_failures = 3
+reconcile_every_ticks = 20
+state_dir = "state"
+on_stop = "flatten"
+
+[telegram]
+# Public channels read from their public web page (t.me/s/<handle>): no Telegram account, no login, no API key.
+# New posts show in the console's Telegram card; each token address posted goes to Your picks.
+channels = ["inside_calls", "wuziemakesmoney", "Official_Bull_BNB"]   # Official_Bull_BNB mostly posts BNB-chain (0x)
+                           # tokens the bot can't trade (Solana only); its posts still show as news
+mode = "check"             # check: the bot grades the token on every rule and never buys it · buy: buys if it passes · off
+every_s = 30               # calls move fast: Insider Calls' edge was +5.3%/trade buying 1 min after the post
+buy_max_age_min = 10       # mode "buy": only posts from the last 10 min are bought; older ones (a restart re-reads
+                           # the latest few) are just checked

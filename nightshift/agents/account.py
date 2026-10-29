@@ -1,0 +1,86 @@
+"""Loss limits that outlive a restart (the 29 Oct audit: the session kill switch reset at every restart, so each one
+handed out a fresh -12%).
+
+One small JSON file per wallet (real / dry run: state/risk-<mode>-<address>.json) or per paper lane (its state folder):
+  day_start   marked equity when this local day began: risk.daily_loss_pct is measured from it, and a restart the
+              same day keeps it, so the day's loss budget can't be refilled by restarting
+  high_water  the highest marked equity seen: below risk.max_drawdown_pct under it the account is locked until you
+              reset it by hand (python -m nightshift risk --reset); a new day doesn't unlock it
+  traded      tokens bought today: risk.one_trade_per_token_day refuses a second trade in any of them
+Marked equity is closed equity plus what the open positions would fetch if sold now (the engine's estimate), not
+their cost: open losses count.
+"""
+from __future__ import annotations
+
+import json
+import time
+from pathlib import Path
+
+
+class AccountRisk:
+    def __init__(self, path: Path, daily_loss_pct: float = 0.0, max_drawdown_pct: float = 0.0):
+        self.path = Path(path)
+        self.daily_loss_pct, self.max_drawdown_pct = daily_loss_pct, max_drawdown_pct
+        self.state: dict = {}
+        try:
+            self.state = json.loads(self.path.read_text())
+        except (OSError, ValueError):
+            self.state = {}
+        self._saved = 0.0
+
+    @staticmethod
+    def _today(t: float) -> str:
+        return time.strftime("%Y-%m-%d", time.localtime(t))
+
+    def _roll(self, equity: float, t: float) -> None:
+        if self.state.get("day") != self._today(t):
+            self.state.update(day=self._today(t), day_start=round(equity, 4), traded={})
+        self.state.setdefault("account_start", round(equity, 4))
+        self.state.setdefault("high_water", round(equity, 4))
+
+    def update(self, equity: float, t: float) -> str | None:
+        """Record marked equity; the reason new entries must stop, or None."""
+        self._roll(equity, t)
+        s = self.state
+        s["last"] = round(equity, 4)
+        if equity > s["high_water"]:
+            s["high_water"] = round(equity, 4)
+        why = s.get("locked")
+        if not why and self.max_drawdown_pct and equity < s["high_water"] * (1 - self.max_drawdown_pct / 100):
+            why = s["locked"] = (f"account drawdown limit: equity ${equity:.2f} is more than {self.max_drawdown_pct:g}% under "
+                                 f"its high of ${s['high_water']:.2f}; locked until reset by hand "
+                                 f"(python -m nightshift risk --reset)")
+            self.save(force=True)
+        if not why and self.daily_loss_pct and equity < s["day_start"] * (1 - self.daily_loss_pct / 100):
+            why = (f"daily loss limit: equity ${equity:.2f} is more than {self.daily_loss_pct:g}% under today's start of "
+                   f"${s['day_start']:.2f}; no new entries until tomorrow")
+        self.save()
+        return why
+
+    def traded_today(self, mint: str, t: float) -> bool:
+        return self.state.get("day") == self._today(t) and mint in self.state.get("traded", {})
+
+    def mark_traded(self, mint: str, t: float) -> None:
+        if self.state.get("day") != self._today(t):
+            self.state.update(day=self._today(t), traded={})
+        self.state.setdefault("traded", {})[mint] = time.strftime("%H:%M:%S", time.localtime(t))
+        self.save(force=True)
+
+    def save(self, force: bool = False) -> None:
+        if not force and time.time() - self._saved < 60:
+            return
+        self._saved = time.time()
+        try:
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = self.path.with_suffix(".tmp")
+            tmp.write_text(json.dumps(self.state, indent=1))
+            tmp.replace(self.path)
+        except OSError:
+            pass
+
+    def reset_lock(self, equity: float | None = None) -> None:
+        """By hand only: unlock the drawdown limit, and start the high-water mark again from here."""
+        self.state.pop("locked", None)
+        if equity is not None:
+            self.state["high_water"] = round(equity, 4)
+        self.save(force=True)

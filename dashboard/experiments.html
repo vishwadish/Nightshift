@@ -1,0 +1,309 @@
+<title>Nightshift Experiments</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23151b29'/%3E%3Cpath d='M21.5 7.5a9 9 0 1 0 3 12.6A7 7 0 0 1 21.5 7.5z' fill='%23ffd66b'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #0a0d12; --panel: #11161f; --panel-2: #0d1118; --line: #232b3a; --line-2: #2c3549;
+  --text: #e7eaf0; --muted: #9aa3b5; --faint: #7d8698; --win: #4ade80; --loss: #f87171; --warn: #fcd34d;
+  --info: #8ab4ff; --info-bg: rgba(96, 165, 250, .12);
+  --s0: #a3acbd; --s1: #60a5fa; --s2: #fb923c;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f4f6fa; --panel: #ffffff; --panel-2: #f7f8fb; --line: #e3e7ef; --line-2: #d4dae6;
+    --text: #141821; --muted: #535c70; --faint: #646d80; --win: #08754a; --loss: #c0233f; --warn: #8f5400;
+    --info: #1d4fd8; --info-bg: rgba(29, 79, 216, .08);
+    --s0: #5b6474; --s1: #1d4ed8; --s2: #c2410c;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 var(--sans); }
+a { color: var(--info); text-decoration: none; } a:hover { text-decoration: underline; }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--info); outline-offset: 2px; }
+.mono, .num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.muted { color: var(--muted); } .win { color: var(--win); } .loss { color: var(--loss); }
+header.top { border-bottom: 1px solid var(--line); background: var(--panel-2); position: sticky; top: 0; z-index: 3; }
+.top-in { max-width: 1680px; margin: 0 auto; padding: 12px 24px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; margin: 0; }
+.brand .sess { color: var(--muted); font-weight: 500; font-size: 13px; }
+.spacer { flex: 1 1 20px; }
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; border-radius: 999px; font-size: 12.5px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+a.chip { color: var(--text); }
+a.chip:hover { text-decoration: none; border-color: var(--muted); }
+.dot { width: 8px; height: 8px; border-radius: 50%; background: var(--faint); flex: none; }
+.dot.ok { background: var(--win); } .dot.warn { background: var(--warn); } .dot.bad { background: var(--loss); }
+main { max-width: 1680px; margin: 0 auto; padding: 18px 24px 28px; display: flex; flex-direction: column; gap: 14px; min-height: calc(100vh - 58px); }
+h1 { margin: 0; font-size: 26px; letter-spacing: -.02em; }
+.intro { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; }
+.intro p { margin: 4px 0 0; color: var(--muted); max-width: 900px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; min-width: 0; }
+.card > h2 { margin: 0; padding: 12px 16px; font-size: 13.5px; font-weight: 650; border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: baseline; }
+.card > h2 .right { margin-left: auto; font-weight: 400; font-size: 12.5px; color: var(--muted); }
+.body { padding: 14px 16px; }
+.runs { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+body.embed header.top .brand, body.embed #backLink { display: none; }
+.run { display: flex; flex-direction: column; gap: 10px; padding: 16px 18px; }
+.run-h { display: flex; align-items: center; gap: 10px; }
+.run-h h2 { margin: 0; font-size: 16px; }
+.run-h a { margin-left: auto; font: 12px var(--mono); }
+.rules { font-size: 12.5px; color: var(--muted); margin: 0; }
+.rules .base { color: var(--text); font-weight: 600; }
+.big { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.big b { font: 600 26px var(--mono); }
+.prog { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 4px; }
+.prog span { display: block; height: 100%; }
+.row2 { display: flex; justify-content: space-between; font-size: 12.5px; color: var(--muted); }
+.bars { display: flex; align-items: center; gap: 4px; height: 76px; border-top: 1px solid var(--line); padding-top: 8px; }
+.bars .b { width: 14px; height: 68px; display: flex; flex-direction: column; flex: none; }
+.bars .b i { display: block; }
+.bars .avg { margin-left: auto; font: 12px var(--mono); color: var(--muted); white-space: nowrap; }
+.line-key { width: 26px; height: 0; border-top: 3px solid; flex: none; }
+.split { display: flex; flex-wrap: wrap; gap: 14px; align-items: stretch; }
+.chart { width: 100%; height: 240px; display: block; }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 13px; }
+.checks li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 8px; }
+.ok { color: var(--win); } .no { color: var(--loss); } .wait { color: var(--warn); }
+.tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+.tbl th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .05em; padding: 8px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.tbl td { padding: 8px 10px; border-bottom: 1px solid var(--line); }
+.tbl tr:last-child td { border-bottom: 0; }
+.tbl .r { text-align: right; }
+.scroll-x { overflow-x: auto; }
+.empty { color: var(--muted); padding: 18px; text-align: center; }
+code.cmd { display: inline-block; font: 12.5px var(--mono); background: var(--panel-2); border: 1px solid var(--line); border-radius: 7px; padding: 5px 9px; }
+.grow { flex: 1 1 auto; }
+.md h1 { display: none; } .md h3 { margin: 16px 0 6px; font-size: 14px; } .md h3:first-child { margin-top: 0; }
+.md p { margin: 0 0 10px; color: var(--muted); font-size: 13px; max-width: 1100px; }
+.md .scroll-x { margin-bottom: 6px; }
+.md td:first-child { font-family: var(--sans); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 760px) { .top-in, main { padding-left: 16px; padding-right: 16px; } h1 { font-size: 22px; } }
+</style>
+
+<header class="top">
+  <div class="top-in">
+    <h1 class="brand" style="font-size:16px">
+      <svg width="26" height="26" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#151b29"/><path d="M21.5 7.5a9 9 0 1 0 3 12.6A7 7 0 0 1 21.5 7.5z" fill="#ffd66b"/></svg>
+      <span>Nightshift</span><span class="sess">· experiments</span>
+    </h1>
+    <span class="spacer"></span>
+    <span class="chip" id="upd" role="status" aria-live="polite"><span class="dot" id="updDot"></span><span id="updText">loading…</span></span>
+    <a class="chip" href="/" id="backLink">Back to the console</a>
+  </div>
+</header>
+
+<main>
+  <section class="intro">
+    <div style="flex:1 1 560px;min-width:0">
+      <h2 style="margin:0;font-size:24px;letter-spacing:-.02em">Which rules are actually working?</h2>
+      <p>Every rule set on the same live Solana market, side by side, with real Jupiter quotes and nothing sent, then the same rules on the other chains. Read from the runs' logs in <span class="mono">logs/dryrun/</span> and <span class="mono">logs/chains/</span>; it refreshes every 20 seconds.</p>
+    </div>
+  </section>
+
+  <section class="runs" id="runs" aria-label="The rule sets"></section>
+
+  <div class="split">
+    <section class="card" style="flex:2 1 620px" aria-labelledby="hChart">
+      <h2 id="hChart">Running total, trade by trade <span class="right">dollars per $100 session, after costs</span></h2>
+      <div class="body"><svg class="chart" id="chart" viewBox="0 0 1000 240" preserveAspectRatio="none" role="img" aria-label="Running total per run"></svg>
+        <div style="display:flex;flex-wrap:wrap;gap:16px;font-size:12.5px;color:var(--muted);margin-top:8px" id="chartKey"></div></div>
+    </section>
+    <section class="card" style="flex:1 1 340px;display:flex;flex-direction:column" aria-labelledby="hRule">
+      <h2 id="hRule">When we switch the live rules</h2>
+      <div class="body" id="verdict" style="display:flex;flex-direction:column;gap:14px;flex:1"></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="hChains" id="chainsCard" hidden>
+    <h2 id="hChains">Same rules, other chains <span class="right" id="chainsRight"></span></h2>
+    <div class="body">
+      <p class="muted" style="margin:0 0 10px;font-size:13px">The rule sets real money uses, unchanged, on Ethereum, Base and BNB Chain markets: paper trading on live data (<code>tools/chains.sh</code>), next to Solana over the same hours. Safety checks there come from GoPlus; costs are each pool's own fee, the token's taxes and that chain's network fee.</p>
+      <div class="scroll-x" id="chains" tabindex="0" role="region" aria-label="Rule sets by chain, scrolls sideways"></div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="hHind">
+    <h2 id="hHind">Hindsight: what the tokens did after the bot's decisions <span class="right" id="hindRight"></span></h2>
+    <div class="body md" id="hind"><div class="empty">The first morning report appears here after 08:00.</div></div>
+  </section>
+
+  <div class="split grow">
+    <section class="card" style="flex:1.2 1 560px" aria-labelledby="hTable">
+      <h2 id="hTable">Side by side</h2>
+      <div class="scroll-x" id="table" tabindex="0" role="region" aria-label="Side-by-side comparison, scrolls sideways"></div>
+    </section>
+    <section class="card" style="flex:1 1 420px" aria-labelledby="hRecent">
+      <h2 id="hRecent">Latest trades <span class="right">every rule set</span></h2>
+      <div class="scroll-x" id="recent"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const money = (v, sign = true) => v == null || isNaN(v) ? "–" : (sign && v > 0 ? "+" : v < 0 ? "−" : "") + "$" + Math.abs(v).toFixed(2);
+  const pct = (v, d = 1) => v == null || isNaN(v) ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(d) + "%";
+  const cls = (v) => v > 0 ? "win" : v < 0 ? "loss" : "";
+  const SERIES = ["var(--s0)", "var(--s1)", "var(--s2)"], DASH = ["6 4", "", ""];
+  const STATUS = { running: ["ok", "running"], stopped: ["warn", "stopped"], "no data": ["", "not started"] };
+  const hm = (ts) => ts ? new Date(ts * 1000).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "–";
+
+  function bars(pcts, color) {
+    if (!pcts.length) return `<span class="muted" style="font-size:12.5px">No closed trades yet.</span>`;
+    const max = Math.max(5, ...pcts.map(Math.abs)), half = 34;
+    return pcts.slice(-24).map((p) => {
+      const h = Math.max(2, Math.round(Math.abs(p) / max * half));
+      return p >= 0 ? `<span class="b" title="${pct(p)}"><i style="height:${half - h}px"></i><i style="height:${h}px;background:${color};border-radius:2px 2px 0 0"></i></span>`
+        : `<span class="b" title="${pct(p)}"><i style="height:${half}px"></i><i style="height:${h}px;background:var(--loss);border-radius:0 0 2px 2px"></i></span>`;
+    }).join("");
+  }
+
+  function renderRuns(d) {
+    $("runs").innerHTML = d.runs.map((r, i) => {
+      const [dot, st] = STATUS[r.status] || ["", r.status];
+      const prog = Math.min(r.trades / d.min_trades * 100, 100);
+      const exits = r.exits.length ? r.exits.map(([k, n]) => `${esc(k)} ×${n}`).join(", ") : "none yet";
+      return `<article class="card run">
+        <div class="run-h"><span class="line-key" style="border-top-color:${SERIES[i]};${DASH[i] ? "border-top-style:dashed" : ""}" aria-hidden="true"></span><h2>${esc(r.title)}</h2>
+          <span class="chip" style="padding:2px 9px"><span class="dot ${dot}"></span>${esc(st)}</span><a href="/?run=${encodeURIComponent(r.name)}">Open in the console</a></div>
+        <p class="rules">${i === 0 ? `<b class="base">Baseline · the 28 Oct live rules</b> · ` : r.name === "router" ? `<b class="base">What real money runs</b> · ` : ""}${esc(r.rules || "rules appear once the run starts")}</p>
+        <div class="big"><b class="${cls(r.pnl_usd)}">${money(r.pnl_usd)}</b><span class="muted">per $100 · ${r.trades} trade${r.trades === 1 ? "" : "s"} · ${r.wins} win${r.wins === 1 ? "" : "s"}</span></div>
+        <div><div class="row2"><span>Trades toward a fair verdict</span><span class="mono">${r.trades} / ${d.min_trades}</span></div>
+          <div class="prog"><span style="width:${prog.toFixed(1)}%;background:${SERIES[i]}"></span></div></div>
+        <div class="bars" role="img" aria-label="Trade results: ${esc(r.pcts.map((p) => pct(p)).join(", ") || "none yet")}">${bars(r.pcts, SERIES[i])}<span class="avg">${r.avg_pct == null ? "" : "avg " + pct(r.avg_pct) + " / trade"}</span></div>
+        <div class="row2" style="color:var(--text)"><span>Exits: ${exits}</span></div>
+        <div class="row2"><span>${r.flags} signals · ${r.blocked} blocked as unsafe${r.blocked_reasons.length ? ` (top: ${esc(r.blocked_reasons[0][0])})` : ""}</span></div>
+      </article>`;
+    }).join("");
+  }
+
+  function renderChart(d) {
+    const curves = d.runs.map((r) => [0, ...r.curve]);
+    const n = Math.max(2, ...curves.map((c) => c.length)), all = curves.flat();
+    let lo = Math.min(0, ...all), hi = Math.max(0.5, ...all); const pad = (hi - lo) * 0.1; lo -= pad; hi += pad;
+    const W = 1000, H = 240, L = 54, X = (i) => L + i / (n - 1) * (W - L - 70), Y = (v) => H - 20 - (v - lo) / (hi - lo) * (H - 34);
+    const grid = [lo + pad, 0, hi - pad].filter((v, i, a) => a.indexOf(v) === i).map((v) => `<line x1="${L}" x2="${W - 60}" y1="${Y(v).toFixed(1)}" y2="${Y(v).toFixed(1)}" stroke="var(--line)" ${v === 0 ? "" : 'stroke-dasharray="3 4"'}/><text x="4" y="${(Y(v) + 4).toFixed(1)}" fill="var(--muted)" font-size="12" font-family="ui-monospace,Menlo,monospace">${money(v, false)}</text>`).join("");
+    const lines = curves.map((c, i) => c.length < 2 ? "" : `<polyline points="${c.map((v, j) => `${X(j).toFixed(1)},${Y(v).toFixed(1)}`).join(" ")}" fill="none" stroke="${SERIES[i]}" stroke-width="2.5" ${DASH[i] ? `stroke-dasharray="${DASH[i]}"` : ""} vector-effect="non-scaling-stroke"/>` +
+      `<text x="${(X(c.length - 1) + 8).toFixed(1)}" y="${(Y(c[c.length - 1]) + 4).toFixed(1)}" fill="${SERIES[i]}" font-size="13" font-weight="600" font-family="ui-monospace,Menlo,monospace">${money(c[c.length - 1])}</text>`).join("");
+    $("chart").innerHTML = grid + lines;
+    $("chart").setAttribute("aria-label", "Running total: " + d.runs.map((r) => `${r.title} ${money(r.pnl_usd)} after ${r.trades} trades`).join("; "));
+    $("chartKey").innerHTML = d.runs.map((r, i) => `<span style="display:inline-flex;align-items:center;gap:6px"><span class="line-key" style="border-top-color:${SERIES[i]};${DASH[i] ? "border-top-style:dashed" : ""}"></span>${esc(r.title)}</span>`).join("") +
+      (all.length <= 3 ? `<span>Lines appear as trades close.</span>` : "");
+  }
+
+  function renderVerdict(d) {
+    const icon = (ok) => ok === true ? `<span class="ok" aria-label="passes">✓</span>` : ok === false ? `<span class="no" aria-label="fails">✗</span>` : `<span class="wait" aria-label="not enough data">…</span>`;
+    const blocks = d.runs.slice(1).map((r, k) => {
+      const pass = r.checks.every((c) => c.ok === true);
+      return `<div><div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span class="line-key" style="border-top-color:${SERIES[k + 1]}"></span><b>${esc(r.title)}</b>
+        <span style="margin-left:auto;font-size:12.5px" class="${pass ? "ok" : "muted"}">${pass ? "ready to switch" : "not yet"}</span></div>
+        <ul class="checks">${r.checks.map((c) => `<li>${icon(c.ok)}<span>${esc(c.label)}</span><span class="mono muted">${esc(c.detail)}</span></li>`).join("")}</ul></div>`;
+    }).join("");
+    $("verdict").innerHTML = `<p style="margin:0;color:var(--muted);font-size:13px">A rule set replaces the live rules (the first card, the ones real money uses) only when every line passes. These were agreed before the runs started, so a lucky streak can't move the goalposts.</p>${blocks}`;
+  }
+
+  function renderTable(d) {
+    const rows = [
+      ["Status", (r) => esc((STATUS[r.status] || ["", r.status])[1])],
+      ["Closed trades", (r) => r.trades], ["Wins", (r) => r.trades ? `${r.wins} of ${r.trades}` : "–"],
+      ["P&L per $100", (r) => `<span class="${cls(r.pnl_usd)}">${money(r.pnl_usd)}</span>`], ["Average trade", (r) => pct(r.avg_pct)],
+      ["Best trade", (r) => pct(r.best_pct)], ["Worst trade", (r) => pct(r.worst_pct)],
+      ["Typical hold", (r) => r.median_hold_min == null ? "–" : `${Math.round(r.median_hold_min)} min`],
+      ["Signals seen", (r) => r.flags], ["Blocked as unsafe", (r) => r.blocked],
+      ["Worst day", (r) => money(r.worst_day_usd)], ["Running since", (r) => esc(hm(r.since))], ["Sessions", (r) => r.sessions],
+    ];
+    $("table").innerHTML = `<table class="tbl"><thead><tr><th><span class="sr">Measure</span></th>${d.runs.map((r) => `<th class="r">${esc(r.title)}</th>`).join("")}</tr></thead><tbody>` +
+      rows.map(([label, f]) => `<tr><td>${label}</td>${d.runs.map((r) => `<td class="r mono">${f(r)}</td>`).join("")}</tr>`).join("") + `</tbody></table>`;
+  }
+
+  function renderRecent(d) {
+    const all = d.runs.flatMap((r, i) => r.recent.map((x) => ({ ...x, run: r.title, i })));
+    all.sort((a, b) => (b.clock || "").localeCompare(a.clock || ""));
+    $("recent").innerHTML = !all.length ? `<div class="empty">No closed trades yet. The first ones show up here as the runs trade.</div>` :
+      `<table class="tbl"><thead><tr><th>Sold</th><th>Run</th><th>Token</th><th class="r">P&amp;L</th><th>Why</th></tr></thead><tbody>` +
+      all.slice(0, 14).map((x) => `<tr><td class="mono">${esc((x.clock || "").slice(0, 5))}</td><td><span class="line-key" style="display:inline-block;vertical-align:middle;width:14px;margin-right:6px;border-top-color:${SERIES[x.i]}"></span>${esc(x.run)}</td><td><b>${esc(x.sym)}</b></td><td class="r mono ${cls(x.usd)}">${money(x.usd)}<br><span class="muted">${pct(x.pct)}</span></td><td>${esc(x.reason)}${x.held != null ? ` <span class="muted">· ${Math.round(x.held)} min</span>` : ""}</td></tr>`).join("") + `</tbody></table>`;
+  }
+
+  function renderChains(c) {
+    if (!c.found) return;
+    $("chainsCard").hidden = false;
+    $("chainsRight").textContent = `since ${hm(c.since)}`;
+    const NAMES = { router: "What real money runs", main: "28 Oct live rules" };
+    const cell = (l) => !l ? `<td class="r muted">not started</td>` :
+      `<td class="r mono"><b class="${cls(l.pnl_usd)}">${money(l.pnl_usd)}</b><br><span class="muted">${l.trades} trade${l.trades === 1 ? "" : "s"}${l.trades ? ` · ${l.wins} won · avg ${pct(l.avg_pct)}` : ""}</span></td>`;
+    const r0 = (row) => row.lanes.router || row.lanes.main || {};
+    $("chains").innerHTML = `<table class="tbl"><thead><tr><th>Chain</th>${c.lanes.map((k) => `<th class="r">${esc(NAMES[k] || k)}<br><span class="muted">per $100</span></th>`).join("")}<th class="r">Signals</th><th>Blocked as unsafe</th></tr></thead><tbody>` +
+      c.chains.map((row) => {
+        const l = r0(row), [dot, st] = STATUS[l.status] || ["", "not started"];
+        const KEY = { solana: "sol", ethereum: "eth", base: "base", bsc: "bnb" }[row.chain];
+        return `<tr><td>${EMBED ? `<a href="#" data-chain="${esc(KEY)}"><b>${esc(row.title)}</b></a>` : `<b>${esc(row.title)}</b>`}<br><span class="chip" style="padding:1px 8px;font-size:12px"><span class="dot ${dot}"></span>${esc(st)}</span></td>${c.lanes.map((k) => cell(row.lanes[k])).join("")}<td class="r mono">${l.flags ?? "–"}</td><td>${l.blocked ? `${l.blocked}${l.blocked_top ? `<br><span class="muted">top: ${esc(l.blocked_top)}</span>` : ""}` : "–"}</td></tr>`;
+      }).join("") + `</tbody></table>`;
+  }
+  async function loadChains() {
+    try { renderChains(await (await fetch("/api/chains", { cache: "no-store" })).json()); } catch (err) {}
+  }
+
+  async function load() {
+    try {
+      const r = await fetch("/api/experiments", { cache: "no-store" });
+      const d = await r.json();
+      if (!d.found) {
+        $("runs").innerHTML = `<section class="card body" style="grid-column:1/-1"><b>No side-by-side runs yet.</b> Start them in a terminal: <code class="cmd">tools/dryrun.sh start</code></section>`;
+      }
+      renderRuns(d); renderChart(d); renderVerdict(d); renderTable(d); renderRecent(d);
+      const running = d.runs.filter((x) => x.status === "running").length;
+      $("updText").textContent = `${running} of ${d.runs.length} running · updated ${d.updated}`; $("updDot").className = "dot " + (running === d.runs.length ? "ok" : running ? "warn" : "bad");
+    } catch (err) {
+      $("updText").textContent = "can't reach the bot"; $("updDot").className = "dot bad";
+    }
+  }
+  // the hindsight report: markdown with headings, paragraphs and tables only; every cell is escaped
+  function md(text) {
+    const out = [], lines = text.split("\n");
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      if (l.startsWith("# ")) { out.push(`<h1>${esc(l.slice(2))}</h1>`); continue; }
+      if (l.startsWith("### ")) { out.push(`<h3>${esc(l.slice(4))}</h3>`); continue; }
+      if (l.startsWith("|")) {
+        const rows = [];
+        while (i < lines.length && lines[i].startsWith("|")) rows.push(lines[i++]);
+        i--;
+        const cells = (r) => r.slice(1, -1).split("|").map((c) => c.trim());
+        const body = rows.slice(2).map((r) => `<tr>${cells(r).map((c, j) => `<td class="${j ? "r mono" : ""} ${/^[−-]\d/.test(c) ? "loss" : /^\+\d/.test(c) && j ? "win" : ""}">${esc(c)}</td>`).join("")}</tr>`).join("");
+        out.push(`<div class="scroll-x"><table class="tbl"><thead><tr>${cells(rows[0]).map((c, j) => `<th class="${j ? "r" : ""}">${c ? esc(c) : '<span class="sr">Group</span>'}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table></div>`);
+        continue;
+      }
+      if (l.trim()) out.push(`<p>${esc(l)}</p>`);
+    }
+    return out.join("");
+  }
+  async function loadHindsight() {
+    try {
+      const h = await (await fetch("/api/hindsight", { cache: "no-store" })).json();
+      if (!h.name) return;
+      $("hind").innerHTML = md(h.markdown);
+      $("hindRight").textContent = `${h.name} · ${h.updated}`;
+    } catch (err) {}
+  }
+  // inside the one console: no header of its own, and links to a rule set or a chain open it there
+  const EMBED = new URLSearchParams(location.search).has("embed");
+  if (EMBED) {
+    document.body.classList.add("embed");
+    document.addEventListener("click", (e) => {
+      const a = e.target.closest("a[href^='/?run=']");
+      const c = e.target.closest("a[data-chain]");
+      if (c) { e.preventDefault(); window.top.location.hash = c.dataset.chain; return; }
+      if (!a) return;
+      e.preventDefault();
+      window.top.location.hash = "sol/" + new URLSearchParams(a.getAttribute("href").slice(1)).get("run");
+    });
+  }
+  load(); loadHindsight(); loadChains();
+  setInterval(load, 20000); setInterval(loadHindsight, 600000); setInterval(loadChains, 60000);
+})();
+</script>
