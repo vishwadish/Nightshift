@@ -3,13 +3,16 @@ import argparse
 import asyncio
 import json
 import re
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from nightshift.agents import Logger
+from nightshift.agents.account import AccountRisk
 from nightshift.config import load_config
-from nightshift.engine import Lane, run_lanes
+from nightshift.engine import Lane, _carried_balance, _last_balance, run_lanes
 from nightshift.models import Snapshot
 from nightshift.picks import Picks
 from nightshift.server import ServedRun, serve
@@ -145,6 +148,97 @@ class TestServerRuns(unittest.TestCase):
         self.assertEqual((st, pk), (200, 200))
         self.assertEqual(stopped, [False, True])                          # only the run that was asked
         self.assertEqual((list(pa), list(pb)), ([], [PUMP]))
+
+    def test_profit_counts_from_what_a_carried_lane_began_with(self):
+        run = ServedRun("a", "A", Logger(None))
+        run.track({"e": "start", "balance": 96.22, "first": 100, "mode": "dry-run"})
+        run.track({"e": "equity", "balance": 97.22})
+        self.assertEqual((run.public()["start"], run.public()["equity"], run.public()["pnl"]), (100, 97.22, -2.78))
+        run = ServedRun("b", "B", Logger(None))                          # real money, or a lane's first session
+        run.track({"e": "start", "balance": 76.05, "mode": "real"})
+        run.track({"e": "equity", "balance": 77.05})
+        self.assertEqual((run.public()["start"], run.public()["pnl"]), (76.05, 1.0))
+
+
+class TestCarriedBalance(unittest.TestCase):
+    """A paper lane's closed balance carries on through a restart, in step with its daily and drawdown records."""
+
+    def lane(self, d, stamp, on_stop="keep", **over):
+        cfg = load_config(ROOT / "config/live.toml", {"run": {"tick_seconds": 0.02, "night_hours": 0.0004, "start_balance": 100},
+                                                      "live": {"state_dir": str(Path(d) / "state-a"), "on_stop": on_stop},
+                                                      "telegram": {"channels": []}, **over})
+        return Lane("a", "A", cfg, Logger(Path(d) / f"a-{stamp}.jsonl"))
+
+    def session(self, d, stamp, ended_on=None, **kw):
+        ln = self.lane(d, stamp, **kw)
+        asyncio.run(run_lanes([ln], feed=CountingFeed()))
+        ln.logger.close()
+        if ended_on is not None:                                         # as if a fill closed at this balance
+            with open(ln.logger.path, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"e": "equity", "t": 9, "balance": ended_on}, separators=(",", ":")) + "\n")
+        return ln, next(e for e in ln.logger.events if e["e"] == "start")
+
+    def test_a_restart_carries_the_balance_on(self):
+        with tempfile.TemporaryDirectory() as d:
+            _, first = self.session(d, "20261030-090000", ended_on=96.22)
+            self.assertEqual(first["balance"], 100)
+            self.assertNotIn("first", first)
+            ln, again = self.session(d, "20261030-100000")
+            self.assertEqual((ln.eng.equity.closed, again["balance"], again["first"]), (96.22, 96.22, 100))
+            self.assertEqual(ln.eng.equity.start, 96.22)                 # the session's kill switch still counts from here
+            self.assertTrue(any("carried on" in e.get("reason", "") for e in ln.logger.events if e["e"] == "health"))
+            _, third = self.session(d, "20261030-110000")                # a session with no fills passes it along
+            self.assertEqual(third["balance"], 96.22)
+
+    def test_a_restart_cant_use_up_the_days_loss_budget(self):
+        with tempfile.TemporaryDirectory() as d:
+            limits = {"risk": {"daily_loss_pct": 5, "max_drawdown_pct": 15}}
+            self.session(d, "20261030-090000", ended_on=115.0, **limits)
+            rec = Path(d) / "state-a" / "risk-paper.json"
+            s = json.loads(rec.read_text())
+            s.update(day_start=115.0, high_water=115.0)                  # the day began at $115
+            rec.write_text(json.dumps(s))
+            ln, _ = self.session(d, "20261030-100000", **limits)         # back at $100, this would be 13% down on the day
+            self.assertEqual(ln.eng.equity.closed, 115.0)
+            self.assertFalse([e for e in ln.logger.events if "limit" in str(e.get("reason", ""))])
+
+    def test_a_lane_that_sells_up_when_it_stops_starts_over(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.session(d, "20261030-090000", ended_on=96.22, on_stop="flatten")
+            _, again = self.session(d, "20261030-100000", on_stop="flatten")
+            self.assertEqual(again["balance"], 100)
+            self.assertNotIn("first", again)
+
+    def test_a_cleared_state_folder_starts_over(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.session(d, "20261030-090000", ended_on=96.22)
+            shutil.rmtree(Path(d) / "state-a")
+            _, again = self.session(d, "20261030-100000")
+            self.assertEqual(again["balance"], 100)
+
+    def test_real_money_and_a_funded_dry_run_read_their_wallet(self):
+        with tempfile.TemporaryDirectory() as d:
+            self.session(d, "20261030-090000", ended_on=96.22)
+            ln = self.lane(d, "20261030-100000")
+            account = AccountRisk(Path(d) / "state-a" / "risk-paper.json")
+            self.assertEqual(_carried_balance(ln, account), 96.22)       # the same lane, on paper
+            ln.executor = SimpleNamespace(funded=True)
+            self.assertIsNone(_carried_balance(ln, account))
+            ln.executor, ln.cfg.run.trade = SimpleNamespace(funded=False), "real"
+            self.assertIsNone(_carried_balance(ln, account))
+            ln.logger.close()
+
+    def test_the_last_balance_is_this_lanes_newest_readable_one(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "a-20261030-120000.jsonl"
+            self.assertIsNone(_last_balance(log))
+            (Path(d) / "a-20261030-090000.jsonl").write_text('{"e":"start","balance":100}\n{"e":"equity","balance":90}\n')
+            (Path(d) / "a-20261030-100000.jsonl").write_text('{"e": "start", "balance": 90}\n{"e": "equity", "balance": 97}\n'
+                                                             '{"e":"equity","balance":98}\n{"e":"mark","t":5}\n{"e":"equity","bala')
+            (Path(d) / "a-20261030-110000.jsonl").write_text("")         # crashed before it logged anything
+            (Path(d) / "a_b-20261030-115000.jsonl").write_text('{"e":"equity","balance":1}\n')   # another lane
+            log.write_text('{"e":"start","balance":55}\n')               # this session's own log
+            self.assertEqual(_last_balance(log), 98)
 
 
 if __name__ == "__main__":

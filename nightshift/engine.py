@@ -193,11 +193,13 @@ class Engine:
             self.cooldown[f.snap.mint] = t + cooldown_min * 60
 
     # ------------------------------------------------------------------ pipeline
-    def start(self, t: float) -> None:
+    def start(self, t: float, first: float | None = None) -> None:
+        """first: what a paper lane began with, when this session's balance carried on from an earlier one."""
         self.t0 = t
         c = self.cfg
         self.emit("start", t, name=c.run.name, balance=round(self.equity.start, 2), feed=c.run.feed,
-                  mode=c.run.trade, config=c.to_dict(), wallet=getattr(self.exec, "address", None))
+                  mode=c.run.trade, config=c.to_dict(), wallet=getattr(self.exec, "address", None),
+                  **({} if first is None else {"first": first}))
 
     async def step(self, t: float, snaps) -> None:
         by_mint = {s.mint: s for s in snaps}
@@ -781,6 +783,39 @@ async def run_live(cfg: Config, logger: Logger, stop: asyncio.Event | None = Non
     return (await run_lanes([Lane("main", cfg.run.name, cfg, logger, executor, picks)], stop, tape))[0]
 
 
+def _last_balance(log: Path) -> float | None:
+    """The closed balance this lane's last session ended on, from its own logs: every fill logs one, and `start` the one a
+    session began with. A session that logged neither (it crashed starting up) is passed over for the one before it."""
+    name = log.name.rsplit("-", 2)[0]
+    for path in sorted(log.parent.glob(f"{name}-*.jsonl"), reverse=True):
+        if path == log:
+            continue
+        last = None
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if '"equity"' in line or '"start"' in line:
+                    try:
+                        e = json.loads(line)
+                    except ValueError:
+                        continue                   # a line cut off by a crash
+                    if e.get("e") in ("equity", "start") and e.get("balance") is not None:
+                        last = e["balance"]
+        if last is not None:
+            return last
+    return None
+
+
+def _carried_balance(ln: Lane, account) -> float | None:
+    """A paper lane carries on from the balance its last session ended on, so the balance stays in step with its daily and
+    drawdown records, which carry on too. Real money and a funded dry run read their wallet. A session that sells up when it
+    stops starts over, and so does a lane with no record yet (a new lane, or its state folder was cleared by hand)."""
+    if (ln.cfg.run.trade == "real" or ln.cfg.live.on_stop != "keep" or getattr(ln.executor, "funded", False)
+            or ln.logger.path is None or not account.path.exists()):
+        return None
+    last = _last_balance(ln.logger.path)
+    return last if last and last > 0 else None
+
+
 async def run_lanes(lanes: list[Lane], stop: asyncio.Event | None = None, tape: Path | None = None, feed=None,
                     watcher=None, stream=None) -> list[dict]:
     """Every lane steps on the same poll. STOP / FLATTEN files work per lane (in its state_dir); a lane that is
@@ -841,13 +876,18 @@ async def run_lanes(lanes: list[Lane], stop: asyncio.Event | None = None, tape: 
         eng.account = AccountRisk(ex_state.with_name(ex_state.name.replace("positions-", "risk-")) if ex_state
                                   else ln.state_dir / "risk-paper.json", ln.cfg.risk.daily_loss_pct, ln.cfg.risk.max_drawdown_pct,
                                   ln.cfg.risk.daily_profit_stop_pct)
-        eng.start(t)
+        carried = _carried_balance(ln, eng.account)
+        if carried is not None:
+            eng.equity = Equity(carried)
+        eng.start(t, first=None if carried is None else ln.cfg.run.start_balance)
         for p in eng.exec.positions.values():
             if time.strftime("%Y-%m-%d", time.localtime(p.t_open)) == time.strftime("%Y-%m-%d", time.localtime(t)):
                 eng.account.mark_traded(p.mint, p.t_open)       # bought earlier today: it counts as today's trade
             eng.emit("restore", t, id=p.id, sym=p.sym, mint=p.mint, usd=round(p.cost_open, 2), entry=p.entry_price,
                      opened=time.strftime("%H:%M:%S", time.localtime(p.t_open)), age_s=round(max(time.time() - p.t_open, 0)),
                      **_mcaps(p))
+        if carried is not None:
+            eng.emit("health", t, reason=f"balance carried on from the last session: ${carried:.2f}")
         if warm:
             eng.emit("health", t, reason=f"restored price history for {warm} tokens from the last session")
     end = t + cfg.run.night_hours * 3600 if cfg.run.night_hours > 0 else float("inf")

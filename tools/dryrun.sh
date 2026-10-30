@@ -15,6 +15,7 @@
 # and Downloads, so that needs the project somewhere else (it lives in ~/nightshift). Logs, tapes, reports:
 # logs/dryrun/. Keep the Mac plugged in with the lid open: a closed lid still sleeps. Open paper positions are kept
 # through a restart (live.on_stop=keep) and managed again when it's back, so a code update doesn't count as an exit.
+# Each lane's closed balance carries on too, read from its own last log.
 # The wallet is a never-funded test key
 # (~/.config/nightshift/dryrun-wallet.json). Never send money to it.
 

@@ -78,7 +78,7 @@ class ServedRun:
         """Keep the run picker's numbers current without rescanning the log."""
         s, kind = self.summary, e.get("e")
         if kind == "start":
-            s.update(start=e.get("balance"), balance=e.get("balance"), mode=e.get("mode"))
+            s.update(start=e.get("first", e.get("balance")), balance=e.get("balance"), mode=e.get("mode"))
         elif kind == "equity":
             s.update(balance=e.get("balance"), trades=e.get("trades", s["trades"]), wins=e.get("wins", s["wins"]))
         elif kind in ("enter", "restore"):

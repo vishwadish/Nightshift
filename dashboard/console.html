@@ -554,7 +554,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
     switch (ev.e) {
       case "start":
         S.name = ev.name; S.feed = ev.feed; S.mode = ev.mode || "paper"; S.wallet = ev.wallet; S.cfg = ev.config || {};
-        S.start = S.balance = ev.balance; S.peak = ev.balance; S.curve = [[0, ev.balance]];
+        S.start = ev.first ?? ev.balance; S.balance = ev.balance; S.peak = ev.balance; S.curve = [[0, ev.balance]];
         break;
       case "tick": {
         // backlog ticks: trust their clock only if it's from the last 90 s (page opened mid-session)

@@ -315,6 +315,8 @@ Add a rule set by adding a `[[run]]` with an `id`, a `name` and its `set` overri
 
 It uses a never-funded test wallet (`~/.config/nightshift/dryrun-wallet.json`): don't send money to it.
 
+A restart keeps each rule set's open positions and its closed balance, read from its own last log, so the balance stays in step with its daily and drawdown records. The console counts profit from what the rule set began with. A rule set whose state folder was cleared starts over, and real money reads its wallet.
+
 **Launch checks and PumpPortal (29 Oct, on paper first).**
 - What a launch check reads: when a token is flagged, `nightshift/feeds/launch.py` reads its first 5 blocks from Helius with one call. It measures how much of the supply three groups held when those blocks were over:
   - **bundles**: wallets that bought in a block with 4+ buys;

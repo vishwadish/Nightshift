@@ -182,6 +182,11 @@ profile only if it passes on its own and beats `real_next` on the same token-day
 `exp_nolaunch` turns the launch check off. It's judged on the trades the check would have refused, with its own criteria
 in `logs/research/PREREGISTERED-2026-10-30-no-launch-check.md`. If it passes and replaces the profile, that restarts the gate too.
 
+**A restart no longer resets a paper balance (30 Oct).** A paper lane carries on from the closed balance in its own last log, so
+the balance stays in step with its daily and drawdown records. This ends the known limit described in the no-launch document,
+which stays as written. Balances already reset aren't restored. Gate figures come from the trades in the logs, so they don't
+change, and no rule changes. Real money still reads its wallet.
+
 **2. Tiny real.** `tools/real.sh`, at the profile's sizes, for at least 2 weeks and 50 trades, with the same tests.
 
 **3. Only then** raise size, one step at a time, each step after another 50 trades that pass. A size change is an

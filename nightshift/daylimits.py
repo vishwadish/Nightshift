@@ -20,7 +20,7 @@ NOISE = ('"e":"mark"', '"e":"tick"')              # nearly every line of a log, 
 
 def read_lane(files) -> tuple[list, list, dict]:
     """Across a lane's sessions: every fill as (time, cash, closed balance before it), every buy as (time, trade), and each
-    finished trade's whole profit {trade: $}. A restart puts the balance back, so fills are read from each session's own steps."""
+    finished trade's whole profit {trade: $}. Sessions before 30 Oct restarted at $100, so fills are read from each session's own steps."""
     fills, buys, done = [], [], {}
     for f in sorted(files):
         t0, before = _session_start(Path(f)), None

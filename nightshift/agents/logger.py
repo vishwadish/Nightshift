@@ -33,7 +33,7 @@ class Logger:
         if self._fh:
             self._fh.write(json.dumps(event, separators=(",", ":")) + "\n")
             # decisions that matter go to disk at once; everything else within 5 s (other tools read these files)
-            if event.get("e") in ("start", "enter", "scale", "exit", "halt", "pause", "wallet", "restore", "health",
+            if event.get("e") in ("start", "enter", "scale", "exit", "equity", "halt", "pause", "wallet", "restore", "health",
                                   "feed", "morning", "pick") or time.monotonic() - self._flushed > 5:
                 self._fh.flush()
                 self._flushed = time.monotonic()
