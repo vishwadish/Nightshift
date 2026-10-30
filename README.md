@@ -162,7 +162,7 @@ It only listens on 127.0.0.1. Every request needs a Host of 127.0.0.1/localhost 
 
 - **Marking open positions:** at 85% of the pool model's value for the limits. A risk record that can't be read or saved blocks new entries.
 
-The paper lane `real_next` runs exactly this profile. Four pre-registered experiments each change one rule (`exp_regime`, `exp_confirm`, `exp_spike3`, `exp_rolling`; `logs/research/PREREGISTERED-2026-10-29.md`).
+The paper lane `real_next` runs exactly this profile. Five pre-registered experiments each change one rule: `exp_regime`, `exp_confirm`, `exp_spike3` and `exp_rolling` (`logs/research/PREREGISTERED-2026-10-29.md`), and `exp_nolaunch`, which turns the launch check off (`logs/research/PREREGISTERED-2026-10-30-no-launch-check.md`).
 
 Real money starts again only after `real_next` passes the gate in GOING_LIVE.md. Replays for a gate use point-in-time safety data only. `replay --exploratory` and the `tools/research/` scripts, on tapes before 29 Oct, are exploration and never count.
 

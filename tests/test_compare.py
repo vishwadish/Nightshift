@@ -88,6 +88,29 @@ class TestCompareFile(unittest.TestCase):
         self.assertIn("run.playbooks=config/playbooks.toml", v[3][2])
         self.assertEqual(_variants(argparse.Namespace(compare=None)), [("main", "", [])])
 
+    def test_no_launch_lane_is_real_next_without_the_launch_check(self):
+        import dataclasses
+        from nightshift.__main__ import _cfg, _variants
+        from nightshift.config import book_config, playbooks
+        extra = {rid: x for rid, _, x in _variants(argparse.Namespace(compare=str(ROOT / "config/compare.toml")))}
+
+        def cfg(rid):
+            return _cfg(argparse.Namespace(cmd="run", trade="dry-run", set=extra[rid], config=None, feed=None, seed=None,
+                                           speed=None, hours=None, balance=None, chain=None))
+
+        def flat(c):
+            return {f"{section}.{k}": v for section, keys in dataclasses.asdict(c).items() if isinstance(keys, dict)
+                    for k, v in keys.items()}
+
+        base, lane = cfg("real_next"), cfg("exp_nolaunch")
+        a, b = flat(base), flat(lane)
+        self.assertEqual({k for k in a if a[k] != b[k]},                    # one check off, its own state folder, nothing else
+                         {"rug.max_launch_bundle_pct", "rug.max_launch_dev_pct", "live.state_dir"})
+        for entry in playbooks(base):                                       # the playbooks inherit it, both ways
+            for c, want in ((base, (20.0, 10.0)), (lane, (0.0, 0.0))):
+                rug = book_config(c, entry).rug
+                self.assertEqual((rug.max_launch_bundle_pct, rug.max_launch_dev_pct), want)
+
 
 class TestServerRuns(unittest.TestCase):
     def test_picker_streams_controls_and_picks_per_run(self):

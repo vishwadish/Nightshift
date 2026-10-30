@@ -127,3 +127,13 @@ name = "Profile + rolling pause"
 profile = "config/real_profile.toml"
 set = ["risk.rolling_trades=10", "risk.rolling_loss_pct=3", "risk.rolling_pause_min=360"]   # last 10 trades lost > 3%
                                          # of equity: no new buys for 6 hours
+
+# A fifth experiment, fixed on 30 Oct before any of its results (logs/research/PREREGISTERED-2026-10-30-no-launch-check.md):
+# real_next with its launch check off. The check joined the profile on 29 Oct on hindsight from the coins traded 28-29 Oct;
+# the next night it refused 14 of router's 21 entries, and those did better than the ones it kept. Two small samples that
+# disagree, so this lane decides it going forward, judged on its own criteria in that document.
+[[run]]
+id = "exp_nolaunch"
+name = "Profile without launch check"
+profile = "config/real_profile.toml"
+set = ["rug.max_launch_bundle_pct=0", "rug.max_launch_dev_pct=0"]   # 0 = off; every other safety check stays

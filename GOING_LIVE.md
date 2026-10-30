@@ -179,6 +179,9 @@ data. Its count starts 29 Oct 20:00. It passes when all of these hold:
 The four experiments (`exp_regime`, `exp_confirm`, `exp_spike3`, `exp_rolling`) each change one rule. One replaces the
 profile only if it passes on its own and beats `real_next` on the same token-days. That restarts the gate.
 
+`exp_nolaunch` turns the launch check off. It's judged on the trades the check would have refused, with its own criteria
+in `logs/research/PREREGISTERED-2026-10-30-no-launch-check.md`. If it passes and replaces the profile, that restarts the gate too.
+
 **2. Tiny real.** `tools/real.sh`, at the profile's sizes, for at least 2 weeks and 50 trades, with the same tests.
 
 **3. Only then** raise size, one step at a time, each step after another 50 trades that pass. A size change is an
