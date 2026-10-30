@@ -47,13 +47,32 @@ The baseline's trades by playbook, at median costs:
 - **wild** (pools < $133k): 136 trades, −2.21% a trade.
 - **quick** ($133k+): 86 trades, +0.74% a trade.
 
-The wild rules lose under every cost level. Quick-only is pre-registered for one test on the hold-out
-(`PREREGISTERED-2026-10-29-quick-only.md`). Its result is in `hist-holdout-quick-only.md`, once it has run.
+The wild rules lose under every cost level. Quick-only was pre-registered for one test on the hold-out
+(`PREREGISTERED-2026-10-29-quick-only.md`).
+
+## The hold-out, opened once (29 Oct 21:04 EDT, at commit 2599965): quick-only rejected
+
+`hist-holdout-quick-only.md` has the full result. Graduations 26 Sep – 26 Oct; 924 of 925 sampled tokens evaluated.
+
+| check | result |
+|---|---|
+| 20+ distinct-token trades | pass (21) |
+| positive at median and p75 costs | **fail**: −2.79% / −4.45% a trade |
+| positive in both 15-day halves | **fail**: −3.86% / −2.11% |
+| positive in most weeks | **fail**: 1 of 5 |
+| positive without the best 3 | **fail**: −4.21% |
+| no token over a third of the profit | **fail** (no profit) |
+| worst day ≥ −5% | pass (−1.81%) |
+| max drawdown ≤ the development baseline's 14.8% | pass (4.12%) |
+
+**Rejected, as the pre-registration says.** The hold-out isn't searched for another subgroup, and it has been used. No
+quick-only paper lane is added.
 
 ## Verdict
 
 - **The real-money profile has no edge** on 90 days of unbiased history. Real money stays paused.
-- **The real-money profile doesn't change** whatever the hold-out shows. Quick-only would need to pass the hold-out and then prospective paper testing.
+- **The one candidate with a hint of an edge failed its untouched month.** On this evidence, spike-buying pump.fun graduations, wild or quick, doesn't make money after costs.
+- **The real-money profile is unchanged.**
 
 **What this test can't see:**
 - safety checks at the time of each trade (RugCheck history doesn't exist);
