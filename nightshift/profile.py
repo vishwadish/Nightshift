@@ -21,6 +21,12 @@ MAX_POSITIONS = 3
 MAX_SIZE_PCT = 3.0                  # of equity, per trade
 MAX_EXPOSURE_SHARE = 0.30           # of equity, all open positions together
 MAX_POSITION_SHARE = 0.05
+MAX_DAILY_PROFIT_STOP_PCT = 15.0
+
+# The daily profit ceiling (30 Oct, reviewer's capital plan): real money stops opening positions once today's closed
+# profit is +15%. It's here and not in config/real_profile.toml because changing that file restarts the gate, and this
+# can't change a trade unless a day closes +15%, which at $3 a trade means +$15. The morning report counts such days.
+REAL_ONLY = [f"risk.daily_profit_stop_pct={MAX_DAILY_PROFIT_STOP_PCT:g}"]
 
 
 def profile_sets(path: Path = REAL_PROFILE) -> list[str]:
@@ -40,6 +46,7 @@ def check_real(cfg, equity_usd: float | None = None) -> list[str]:
     within("risk.daily_loss_pct", r.daily_loss_pct, MAX_DAILY_LOSS_PCT)
     within("risk.max_drawdown_pct", r.max_drawdown_pct, MAX_DRAWDOWN_PCT)
     within("risk.kill_switch_dd_pct", r.kill_switch_dd_pct, MAX_KILL_SWITCH_PCT)
+    within("risk.daily_profit_stop_pct", r.daily_profit_stop_pct, MAX_DAILY_PROFIT_STOP_PCT)
     if r.mark_haircut_pct < MIN_MARK_HAIRCUT_PCT:
         bad.append(f"risk.mark_haircut_pct is {r.mark_haircut_pct:g}: open positions must be marked at least "
                    f"{MIN_MARK_HAIRCUT_PCT:g}% under the pool model's value")

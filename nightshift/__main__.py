@@ -56,8 +56,8 @@ def _cfg(args):
         over["run"]["feed"] = "live"
     sets = list(getattr(args, "set", None) or [])
     if getattr(args, "cmd", "") == "run" and trade == "real":
-        from .profile import profile_sets              # real money: its locked profile first, any --set on top
-        sets = profile_sets() + sets
+        from .profile import REAL_ONLY, profile_sets   # real money: its locked profile first, any --set on top
+        sets = profile_sets() + REAL_ONLY + sets
     if getattr(args, "cmd", "") == "run" and sets:
         from .replay import parse_set
         for section, kv in parse_set(sets).items():
@@ -81,6 +81,7 @@ def _confirm_real(summary: dict, cfg, given: str | None) -> None:
     print("rules: " + (" · ".join(f"{b['name']} ({match_text(b['match']) or 'everything else'})" for b in books)
                        + f", from {cfg.run.playbooks or 'this config'}" if books else "config/live.toml as it is"))
     extra = [x for x in (
+        f"no new buys once today's closed profit reaches +{cfg.risk.daily_profit_stop_pct:g}%" if cfg.risk.daily_profit_stop_pct else "",
         f"launch bundles <= {cfg.rug.max_launch_bundle_pct:g}%" if cfg.rug.max_launch_bundle_pct else "",
         f"creator's launch buy <= {cfg.rug.max_launch_dev_pct:g}%" if cfg.rug.max_launch_dev_pct else "",
         f"launch snipers <= {cfg.rug.max_launch_sniper_pct:g}%" if cfg.rug.max_launch_sniper_pct else "",
@@ -391,6 +392,8 @@ def main(argv=None) -> None:
     elif args.cmd == "hindsight":
         from .hindsight import run as hindsight
         md, graded = asyncio.run(hindsight(args.paths, args.hours))
+        from .daylimits import section
+        md += "".join("\n" + "\n".join(section(p)) + "\n" for p in map(Path, args.paths) if p.is_dir())
         out = Path(args.out or ROOT / "logs" / f"hindsight-{time.strftime('%Y%m%d-%H%M')}.md")
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(md, encoding="utf-8")

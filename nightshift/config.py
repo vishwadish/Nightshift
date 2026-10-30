@@ -140,6 +140,8 @@ class RiskCfg:
     # plus what open positions would fetch now. 0 / false = off
     daily_loss_pct: float = 0.0         # no new entries for the rest of the local day below today's start - x%
     max_drawdown_pct: float = 0.0       # locked (until reset by hand) below the account's high-water mark - x%
+    daily_profit_stop_pct: float = 0.0  # no new entries for the rest of the local day once today's closed profit is x%
+                                        # of today's start: a ceiling on a good day, never a target
     mark_haircut_pct: float = 0.0       # open positions count at this much under the pool model's sale value, for
                                         # the kill switch and the account limits (the model can be stale or kind)
     # rolling pause, fixed before any result (29 Oct): when the last rolling_trades closed trades together lost more

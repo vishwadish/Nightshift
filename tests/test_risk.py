@@ -36,6 +36,30 @@ class TestAccountRisk(unittest.TestCase):
             a.reset_lock(105.0)
             self.assertIsNone(a.update(105.0, DAY + 86400 * 2 + 60))
 
+    def test_profit_ceiling_counts_closed_profit_and_survives_a_restart(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "r.json"
+            a = AccountRisk(path, profit_stop_pct=15)
+            self.assertIsNone(a.update(100.0, DAY))
+            self.assertIsNone(a.update(130.0, DAY + 60))                   # an open gain isn't banked
+            a.book(14.99, DAY + 120)
+            self.assertIsNone(a.update(115.0, DAY + 120))
+            a.book(0.01, DAY + 180)
+            self.assertIn("daily profit ceiling", a.update(115.0, DAY + 180))
+            b = AccountRisk(path, profit_stop_pct=15)                      # a restart can't refill it
+            self.assertIn("daily profit ceiling", b.update(100.0, DAY + 240))
+            b.book(-5.0, DAY + 300)                                        # a later loss doesn't reopen buying today
+            self.assertIn("daily profit ceiling", b.update(110.0, DAY + 300))
+            self.assertIsNone(b.update(115.0, DAY + 86400))                # tomorrow starts again
+
+    def test_profit_ceiling_off_leaves_the_record_alone(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = AccountRisk(Path(d) / "r.json")
+            a.update(100.0, DAY)
+            a.book(50.0, DAY + 60)
+            self.assertIsNone(a.update(150.0, DAY + 60))
+            self.assertNotIn("day_pnl", a.state)
+
     def test_one_trade_per_token_a_day(self):
         with tempfile.TemporaryDirectory() as d:
             a = AccountRisk(Path(d) / "r.json")
@@ -91,6 +115,24 @@ class TestEngineRisk(unittest.TestCase):
             self.assertIn("daily loss limit", eng.risk_block)
             self.assertTrue(any(e["e"] == "halt" and e.get("account") for e in eng.log.events))
 
+    def test_profit_ceiling_stops_new_entries_but_not_exits(self):
+        with tempfile.TemporaryDirectory() as d:
+            eng = self.engine(daily_profit_stop_pct=15)
+            eng.account = AccountRisk(Path(d) / "r.json", profit_stop_pct=15)
+            eng.account.update(eng.equity.start, DAY - 60)
+            self.buy(eng, "OPEN", DAY - 30)
+            self.assertEqual(len(eng.exec.positions), 1)
+            eng.account.book(eng.equity.start * 0.15, DAY - 10)            # the day's closed profit reaches the ceiling
+            asyncio.run(eng.step(DAY, [clean_snap(mint="OPEN", price=1.0, t=DAY)]))
+            self.assertIn("daily profit ceiling", eng.risk_block)
+            self.assertTrue(any(e["e"] == "halt" and e.get("account") for e in eng.log.events))
+            p = next(iter(eng.exec.positions.values()))                    # what's open still gets its exits: at the stop, it sells
+            crash = p.stop_price * 0.5
+            for k in range(1, 4):
+                asyncio.run(eng.step(DAY + k * 15, [clean_snap(mint="OPEN", price=crash, t=DAY + k * 15)]))
+            self.assertEqual(len(eng.exec.positions), 0)
+            self.assertIsNotNone(eng.risk_block)
+
 
 if __name__ == "__main__":
     unittest.main()
@@ -124,6 +166,19 @@ class TestRealProfile(unittest.TestCase):
         cfg = self.cfg()
         self.assertEqual((cfg.risk.daily_loss_pct, cfg.risk.one_trade_per_token_day, cfg.exec.max_concurrent), (5.0, True, 3))
         self.assertEqual(check_real(cfg, 76.0), [])
+        self.assertEqual(cfg.risk.daily_profit_stop_pct, 15.0)              # real money only: see the paper twin's test
+
+    def test_the_profit_ceiling_is_real_money_only_and_cant_be_loosened(self):
+        import argparse
+        from nightshift import __main__ as cli
+        from nightshift.profile import check_real
+        for loose in ("risk.daily_profit_stop_pct=0", "risk.daily_profit_stop_pct=20"):
+            self.assertTrue(any("daily_profit_stop_pct" in b for b in check_real(self.cfg(loose), 76.0)), loose)
+        self.assertEqual(check_real(self.cfg("risk.daily_profit_stop_pct=10"), 76.0), [])     # tightening is fine
+        lanes = {rid: extra for rid, _, extra in cli._variants(argparse.Namespace(compare=str(ROOT / "config/compare.toml")))}
+        twin = cli._cfg(argparse.Namespace(cmd="run", trade="dry-run", set=lanes["real_next"], config=None, feed=None, seed=None,
+                                           speed=None, hours=None, balance=None, chain=None))
+        self.assertEqual(twin.risk.daily_profit_stop_pct, 0.0)              # the gate's lane is the profile file, unchanged
 
     def test_loosening_is_refused(self):
         from nightshift.profile import check_real

@@ -178,7 +178,7 @@ class Engine:
             self.emit("halt", t, reason=why, account=True)
         elif not why and self.risk_block:
             self.risk_block = None
-            self.emit("resume", t, reason="a new day: the daily loss limit starts again", account=True)
+            self.emit("resume", t, reason="a new day: the daily limits start again", account=True)
 
     def halt(self, t: float, reason: str) -> None:
         if not self.halted:
@@ -644,6 +644,8 @@ class Engine:
     def _on_exit(self, x: ExitResult) -> None:
         p = x.position
         self.equity.realize(x.t, x.realized_now, x.fee_usd, max((x.mid - x.price) * x.qty, 0.0))   # EQUITY
+        if self.account is not None:
+            self.account.book(x.realized_now, x.t)
         if x.partial:
             self.emit("scale", x.t, id=p.id, sym=p.sym, mint=p.mint, price=x.price, mid=x.mid, slip=round(x.slip_pct, 2),
                       pnl_usd=round(x.pnl_usd, 2), pnl_pct=round(x.pnl_pct, 2), reason=x.reason,
@@ -837,7 +839,8 @@ async def run_lanes(lanes: list[Lane], stop: asyncio.Event | None = None, tape: 
         from .agents.account import AccountRisk
         ex_state = getattr(ln.executor, "state_path", None)
         eng.account = AccountRisk(ex_state.with_name(ex_state.name.replace("positions-", "risk-")) if ex_state
-                                  else ln.state_dir / "risk-paper.json", ln.cfg.risk.daily_loss_pct, ln.cfg.risk.max_drawdown_pct)
+                                  else ln.state_dir / "risk-paper.json", ln.cfg.risk.daily_loss_pct, ln.cfg.risk.max_drawdown_pct,
+                                  ln.cfg.risk.daily_profit_stop_pct)
         eng.start(t)
         for p in eng.exec.positions.values():
             if time.strftime("%Y-%m-%d", time.localtime(p.t_open)) == time.strftime("%Y-%m-%d", time.localtime(t)):

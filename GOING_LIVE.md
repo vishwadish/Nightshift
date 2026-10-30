@@ -188,3 +188,20 @@ in `logs/research/PREREGISTERED-2026-10-30-no-launch-check.md`. If it passes and
 edit to `nightshift/profile.py`'s limits and the profile, written down first.
 
 **Nothing raises exposure on its own,** and no single good day raises it either.
+
+### The capital plan (30 Oct, from the external reviewer)
+
+A daily return is never a target. Trading to reach a minimum pushes you to keep trading when there's nothing good to buy.
+
+- **The paper bankroll stays at $100** while evidence builds, and real money stays paused until the gate passes. The
+  profile's lanes already bet at most $3 a trade whatever their balance, so nothing compounds.
+- **Bets don't grow to chase a number.** Size only changes through step 3 above.
+- **+15% in a day is a ceiling.** Real money stops opening positions once the day's closed profit reaches +15%, and what's
+  open keeps its normal exits. It holds until tomorrow, even if a later loss takes the day back under +15%. It's enforced
+  in `nightshift/profile.py`, not the profile file, because changing that file restarts the gate. So `real_next` doesn't
+  have it, and the two differ only on a day that reaches +15% ($15 at $3 a trade). The morning report counts those days:
+  if `real_next` has one, look at it before going live.
+- **No "sure shot" exception.** Nothing in our data qualifies, and any trade after the ceiling can give the profit back.
+- **A +5% / +2% daily floor is being tested, not used:** `logs/research/PREREGISTERED-2026-10-30-day-floor.md`.
+- **Once a strategy is proven, skim.** Part of the profits moves to a separate reserve instead of compounding everything.
+  The share gets written down before real money grows.

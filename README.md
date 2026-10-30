@@ -158,6 +158,7 @@ It only listens on 127.0.0.1. Every request needs a Host of 127.0.0.1/localhost 
 - **The rules:** the router in `config/playbooks.toml`. Small pools (< $133k) get a fixed 30% stop, sell a third at +50%, half the rest at +95%, then trail. Bigger pools take +15%. A 2× volume spike that hasn't already run (+3% / +10%), no volatility wait, insiders ≤ 12%.
 - **Size and slots:** 3 positions at most, 2 per playbook; 3% of equity a trade; ≤ $3 per position, ≤ $20 in tokens.
 - **Loss limits:** daily 5%, account 15%.
+- **Daily profit ceiling (real money only):** no new buys once the day's closed profit reaches +15%, until the next day. It's a ceiling, never a target (GOING_LIVE.md).
 - **Other rules:** one trade per token a day; launch checks (bundles ≤ 20%, the creator's launch buy ≤ 10%).
 
 - **Marking open positions:** at 85% of the pool model's value for the limits. A risk record that can't be read or saved blocks new entries.

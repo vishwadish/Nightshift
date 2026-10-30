@@ -7,6 +7,8 @@ One small JSON file per wallet (real / dry run: state/risk-<mode>-<address>.json
   high_water  the highest marked equity seen: below risk.max_drawdown_pct under it the account is locked until you
               reset it by hand (python -m nightshift risk --reset); a new day doesn't unlock it
   traded      tokens bought today: risk.one_trade_per_token_day refuses a second trade in any of them
+  day_pnl     what today's fills have banked: at risk.daily_profit_stop_pct of day_start, no new entries until tomorrow.
+              Closed profit only, so an open gain can't trip it and a restart can't lose it. A ceiling, never a target
 Marked equity is closed equity plus what the open positions would fetch if sold now (the engine's estimate, less
 risk.mark_haircut_pct), not their cost: open losses count. If the record can't be read or saved, no new entries
 (it fails closed: losing the record must never hand out a fresh budget).
@@ -19,9 +21,9 @@ from pathlib import Path
 
 
 class AccountRisk:
-    def __init__(self, path: Path, daily_loss_pct: float = 0.0, max_drawdown_pct: float = 0.0):
+    def __init__(self, path: Path, daily_loss_pct: float = 0.0, max_drawdown_pct: float = 0.0, profit_stop_pct: float = 0.0):
         self.path = Path(path)
-        self.daily_loss_pct, self.max_drawdown_pct = daily_loss_pct, max_drawdown_pct
+        self.daily_loss_pct, self.max_drawdown_pct, self.profit_stop_pct = daily_loss_pct, max_drawdown_pct, profit_stop_pct
         self.state: dict = {}
         self.broken: str | None = None    # can't read or write the record: no new entries (never fail open)
         if self.path.exists():
@@ -62,8 +64,30 @@ class AccountRisk:
         if not why and self.daily_loss_pct and equity < s["day_start"] * (1 - self.daily_loss_pct / 100):
             why = (f"daily loss limit: equity ${equity:.2f} is more than {self.daily_loss_pct:g}% under today's start of "
                    f"${s['day_start']:.2f}; no new entries until tomorrow")
+        self._latch_ceiling()
+        if not why and self.profit_stop_pct and s.get("ceiling_day") == s["day"]:
+            why = (f"daily profit ceiling: closed profit today reached {self.profit_stop_pct:g}% of today's start of "
+                   f"${s['day_start']:.2f}; no new entries until tomorrow")
         self.save()
         return why
+
+    def book(self, pnl: float, t: float) -> None:
+        """One fill's realized profit, for the daily profit ceiling."""
+        if not self.profit_stop_pct or self.broken:
+            return
+        if self.state.get("pnl_day") != self._today(t):
+            self.state.update(pnl_day=self._today(t), day_pnl=0.0)
+        self.state["day_pnl"] = round(self.state["day_pnl"] + pnl, 4)
+        self._latch_ceiling()
+        self.save(force=True)
+
+    def _latch_ceiling(self) -> None:
+        """Once today reaches the ceiling it holds until tomorrow: a later loss on an open position doesn't reopen buying."""
+        s = self.state
+        if (self.profit_stop_pct and s.get("pnl_day") == s.get("day") and s.get("ceiling_day") != s.get("day")
+                and "day_start" in s and s.get("day_pnl", 0.0) >= s["day_start"] * self.profit_stop_pct / 100):
+            s["ceiling_day"] = s["day"]
+            self.save(force=True)
 
     def traded_today(self, mint: str, t: float) -> bool:
         if self.broken:                    # we can't tell: treat every token as already traded
