@@ -91,12 +91,15 @@ export NIGHTSHIFT_RPC_URL=https://mainnet.helius-rpc.com/?api-key=...
 **Going live with real money: follow [GOING_LIVE.md](GOING_LIVE.md)** (security check, when to switch on, the bot's own wallet funded from Phantom, step by step).
 
 ```bash
-.venv/bin/python -m nightshift run --trade dry-run --serve      # real quotes, nothing sent. Run this for days first
-.venv/bin/python -m nightshift run --trade real --serve         # asks you to type "TRADE <last 4 of the address>"
-.venv/bin/python -m nightshift run --trade real --hours 0       # until Ctrl-C
+.venv/bin/python -m nightshift run --trade dry-run --serve      # real quotes, nothing sent
+tools/real.sh                                                   # real money (paused: see GOING_LIVE.md's gate first)
 ```
 
-Both default to `config/live.toml`. Ctrl-C once: sell everything, write the morning report. Ctrl-C twice: quit now, open positions stay saved and are picked up on the next start.
+**Real money always runs `config/real_profile.toml`.** `run --trade real` loads it on top of `config/live.toml` before any `--set`, and refuses to start if a protection is off or looser than `nightshift/profile.py` allows. A `--set` can only tighten it.
+- **Ctrl-C** quits without selling. Open positions stay saved and are managed again at the next start.
+- **To sell everything:** the console's **Sell everything** (or `touch state/FLATTEN`).
+
+A dry run defaults to `config/live.toml` as it is.
 
 **Keep the machine awake.** On macOS the bot holds the Mac awake (`caffeinate`) while it runs live, but only while it's plugged in with the lid open: a closed MacBook lid still sleeps it, and a sleeping bot can't manage its positions. For real money an always-on machine is better. After any gap in polling, the log records a `wake` event and every position is re-checked immediately.
 
@@ -151,13 +154,17 @@ It only listens on 127.0.0.1. Every request needs a Host of 127.0.0.1/localhost 
 - Both playbooks lost.
 - The rules were picked on 28 Oct and lost on the next new day.
 
-`tools/real.sh` holds the next settings, smaller and with the account limits:
+`config/real_profile.toml` holds the next settings (`tools/real.sh` runs it, and so does any `run --trade real`), smaller and with the account limits:
 - **The rules:** the router in `config/playbooks.toml`. Small pools (< $133k) get a fixed 30% stop, sell a third at +50%, half the rest at +95%, then trail. Bigger pools take +15%. A 2× volume spike that hasn't already run (+3% / +10%), no volatility wait, insiders ≤ 12%.
-- **Size and slots:** 3 positions at most, 2 per playbook; 3% of equity a trade; ≤ $20 in tokens.
+- **Size and slots:** 3 positions at most, 2 per playbook; 3% of equity a trade; ≤ $3 per position, ≤ $20 in tokens.
 - **Loss limits:** daily 5%, account 15%.
 - **Other rules:** one trade per token a day; launch checks (bundles ≤ 20%, the creator's launch buy ≤ 10%).
 
-The paper lane `real_next` runs exactly these settings. Real money starts again only after it passes the gate in GOING_LIVE.md.
+- **Marking open positions:** at 85% of the pool model's value for the limits. A risk record that can't be read or saved blocks new entries.
+
+The paper lane `real_next` runs exactly this profile. Four pre-registered experiments each change one rule (`exp_regime`, `exp_confirm`, `exp_spike3`, `exp_rolling`; `logs/research/PREREGISTERED-2026-10-29.md`).
+
+Real money starts again only after `real_next` passes the gate in GOING_LIVE.md. Replays for a gate use point-in-time safety data only. `replay --exploratory` and the `tools/research/` scripts, on tapes before 29 Oct, are exploration and never count.
 
 ### The original strategy (`config/live.toml`, 27–28 Oct; the baseline `main` lane still runs it)
 
@@ -373,7 +380,7 @@ Solana over the same hours, and
 | `nightshift/shell.py` · `dashboard/shell.html` | the one console: every bot behind one page, picked from a sidebar |
 
 ```bash
-.venv/bin/python -m unittest discover -s tests    # 189 tests (plain python3 skips the live ones)
+.venv/bin/python -m unittest discover -s tests    # 197 tests (plain python3 skips the live ones)
 ```
 
 ## What the simulator says (and what it can't)

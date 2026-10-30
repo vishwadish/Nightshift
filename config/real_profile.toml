@@ -1,0 +1,17 @@
+# The only settings real money runs with (29 Oct re-audit). `run --trade real` puts these on top of config/live.toml
+# before any --set, then refuses to start if a protection is off or looser than nightshift/profile.py allows (a --set
+# can only tighten them). The paper lane `real_next` in config/compare.toml uses this same file (profile = ...), so
+# the gate in GOING_LIVE.md judges exactly what real money would run. Changing a value here restarts that gate.
+set = [
+    "run.playbooks=config/playbooks.toml",
+    "exec.max_concurrent=3",                                            # 3 positions at most, 2 per playbook
+    'run.playbook_override=["exec.max_concurrent=2","sizer.fixed_pct=3","sizer.max_position_pct=3"]',   # 3% a trade
+    "live.max_exposure_usd=20", "live.max_position_usd=3", "sizer.min_ticket_usd=2",   # <= 30% / 5% of $76
+    "risk.kill_switch_dd_pct=12",
+    "risk.daily_loss_pct=5", "risk.max_drawdown_pct=15", "risk.one_trade_per_token_day=true",
+    "risk.mark_haircut_pct=15",                                         # open positions marked at 85% of the model's value
+    "rug.fail_on_unknown=true",
+    "rug.max_launch_bundle_pct=20", "rug.max_launch_dev_pct=10",
+    "live.on_stop=keep",                                                # Ctrl-C quits without selling
+    "run.pumpportal=true", "run.coingecko_per_day=200", "run.coingecko_trades_per_day=200",
+]

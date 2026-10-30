@@ -94,14 +94,36 @@ id = "night_wild"
 name = "Small pools only, 9 pm - 7 am"
 set = ["run.playbooks=config/playbooks_night.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100"]
 
-# The next real-money settings, frozen (29 Oct audit; tools/real.sh runs the same on the wallet): small size, few slots,
-# account limits a restart can't reset, one trade per token a day, strict safety, launch checks. Real money waits for
-# this lane to pass the gate in GOING_LIVE.md ("Before real money again"). Don't edit it while it's being judged.
+# The real-money profile, exactly (config/real_profile.toml: what `run --trade real` runs). Real money waits for this
+# lane to pass the gate in GOING_LIVE.md. Its count starts at 29 Oct 20:00, when it became the profile itself.
 [[run]]
 id = "real_next"
-name = "Next real settings (frozen)"
-set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=3",
-       'run.playbook_override=["exec.max_concurrent=2","sizer.fixed_pct=3","sizer.max_position_pct=3"]',
-       "live.max_exposure_usd=20", "live.max_position_usd=5", "sizer.min_ticket_usd=2",
-       "risk.daily_loss_pct=5", "risk.max_drawdown_pct=15", "risk.one_trade_per_token_day=true",
-       "rug.max_launch_bundle_pct=20", "rug.max_launch_dev_pct=10"]
+name = "Real-money profile (frozen)"
+profile = "config/real_profile.toml"
+
+# Four experiments, fixed on 29 Oct before any of their results (logs/research/PREREGISTERED-2026-10-29.md). Each is
+# real_next with exactly one rule changed; none is combined with another before it passes on its own.
+[[run]]
+id = "exp_regime"
+name = "Profile + market-mood filter"
+profile = "config/real_profile.toml"
+set = ["risk.breadth_min_up=0.45"]       # no new buys while under 45% of liquid tokens are up over 30 minutes
+
+[[run]]
+id = "exp_confirm"
+name = "Profile + one-poll confirmation"
+profile = "config/real_profile.toml"
+set = ["exec.confirm_polls=1"]           # buy only if the spike still holds one 15-second poll later
+
+[[run]]
+id = "exp_spike3"
+name = "Profile + 3x spike"
+profile = "config/real_profile.toml"
+set = ["scanner.min_vol_spike=3"]        # 5-minute volume at least 3x the hour's average, not 2x
+
+[[run]]
+id = "exp_rolling"
+name = "Profile + rolling pause"
+profile = "config/real_profile.toml"
+set = ["risk.rolling_trades=10", "risk.rolling_loss_pct=3", "risk.rolling_pause_min=360"]   # last 10 trades lost > 3%
+                                         # of equity: no new buys for 6 hours

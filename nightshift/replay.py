@@ -75,9 +75,10 @@ async def fetch_rugcheck(tapes, min_liq: float, cache: dict[str, dict], save_to:
 
 
 class TapeFeed:
-    def __init__(self, rug: dict[str, dict]):
+    def __init__(self, rug: dict[str, dict], point_in_time: bool = True):
         self.rug = rug
-        self.not_point_in_time = 0          # decisions made on a report of unknown time (caches before 29 Oct)
+        self.point_in_time = point_in_time  # True: a report of unknown time is no report (validation must not see
+        self.not_point_in_time = 0          # the future); False: exploratory research on caches before 29 Oct
 
     async def enrich(self, s: Snapshot) -> Snapshot:
         fields = self.rug.get(s.mint)
@@ -92,6 +93,9 @@ class TapeFeed:
             fields = known[-1]
         else:
             self.not_point_in_time += 1
+            if self.point_in_time:
+                s.safety_error = "safety report of unknown time (recorded before 29 Oct): not usable for validation"
+                return s
         for k, v in fields.items():
             if k != "fetched_at":
                 setattr(s, k, v)
@@ -100,11 +104,12 @@ class TapeFeed:
         return s
 
 
-async def replay_one(cfg: Config, polls, rug: dict[str, dict], logger: Logger | None = None) -> tuple[dict, list[dict]]:
+async def replay_one(cfg: Config, polls, rug: dict[str, dict], logger: Logger | None = None,
+                     point_in_time: bool = True) -> tuple[dict, list[dict]]:
     lg = logger or Logger(None)
     # a token missing from a tape means the recorder wasn't watching it, not that it rugged: no data, no decision
     cfg.exec.vanish_grace_ticks = 10 ** 9
-    eng = Engine(cfg, TapeFeed(rug), lg)
+    eng = Engine(cfg, TapeFeed(rug, point_in_time), lg)
     eng.start(polls[0][0])
     snaps: list[Snapshot] = []
     for t, snaps in polls:
@@ -113,11 +118,13 @@ async def replay_one(cfg: Config, polls, rug: dict[str, dict], logger: Logger | 
     return stats, lg.events
 
 
-def replay(cfg: Config, tapes: list, rug: dict[str, dict]) -> dict:
-    """Each tape is its own session from the same starting balance. Returns combined results."""
+def replay(cfg: Config, tapes: list, rug: dict[str, dict], point_in_time: bool = True) -> dict:
+    """Each tape is its own session from the same starting balance. Returns combined results.
+    point_in_time=False lets exploratory research use safety reports of unknown time (caches before 29 Oct); a
+    result that decides anything must use the default."""
     sessions, trades = [], []
     for polls in tapes:
-        stats, events = asyncio.run(replay_one(cfg, polls, rug))
+        stats, events = asyncio.run(replay_one(cfg, polls, rug, point_in_time=point_in_time))
         sessions.append(stats)
         trades += [e for e in events if e["e"] == "exit"]
     pnls = [e["pnl_usd"] for e in trades]

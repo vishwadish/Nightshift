@@ -109,3 +109,93 @@ class TestPointInTimeSafety(unittest.TestCase):
         legacy = TapeFeed({"M": {"top10_pct": 70.0}})
         asyncio.run(legacy.enrich(Snapshot("$M", "M", "P", 2000.0, 1.0, 50_000, 0, 0, 0, 0, 120)))
         self.assertEqual(legacy.not_point_in_time, 1)
+
+
+class TestRealProfile(unittest.TestCase):
+    """Real money can't start without its protections (re-audit item 1)."""
+    def cfg(self, *extra):
+        import argparse
+        from nightshift import __main__ as cli
+        return cli._cfg(argparse.Namespace(cmd="run", trade="real", set=list(extra), config=None, feed=None, seed=None,
+                                           speed=None, hours=None, balance=None, chain=None))
+
+    def test_the_plain_real_command_gets_the_profile_and_passes(self):
+        from nightshift.profile import check_real
+        cfg = self.cfg()
+        self.assertEqual((cfg.risk.daily_loss_pct, cfg.risk.one_trade_per_token_day, cfg.exec.max_concurrent), (5.0, True, 3))
+        self.assertEqual(check_real(cfg, 76.0), [])
+
+    def test_loosening_is_refused(self):
+        from nightshift.profile import check_real
+        for loose, words in (("risk.daily_loss_pct=0", "daily_loss_pct"), ("risk.one_trade_per_token_day=false", "one_trade"),
+                             ("exec.max_concurrent=10", "max_concurrent"), ("rug.fail_on_unknown=false", "fail_on_unknown"),
+                             ('run.playbook_override=["sizer.fixed_pct=10","sizer.max_position_pct=10"]', "% of equity"),
+                             ("live.max_exposure_usd=100", "max_exposure_usd"), ("risk.mark_haircut_pct=0", "haircut")):
+            bad = check_real(self.cfg(loose), 76.0)
+            self.assertTrue(any(words in b for b in bad), (loose, bad))
+        self.assertEqual(check_real(self.cfg("risk.daily_loss_pct=3"), 76.0), [])          # tightening is fine
+
+    def test_too_little_equity_for_the_caps(self):
+        from nightshift.profile import check_real
+        self.assertTrue(any("max_exposure_usd" in b for b in check_real(self.cfg(), 40.0)))
+
+
+class TestRiskRecordFailsClosed(unittest.TestCase):
+    """A risk record that can't be read or saved stops new entries (re-audit item 3)."""
+    def test_corrupt_record(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "risk-real-X.json"
+            path.write_text("{not json")
+            a = AccountRisk(path, daily_loss_pct=5)
+            self.assertIn("can't be read", a.update(100.0, DAY))
+            self.assertTrue(a.traded_today("ANY", DAY))
+            self.assertEqual(path.read_text(), "{not json")                # left for you to look at, not overwritten
+
+    def test_unwritable_record(self):
+        with tempfile.TemporaryDirectory() as d:
+            blocker = Path(d) / "file"
+            blocker.write_text("x")
+            a = AccountRisk(blocker / "risk.json", daily_loss_pct=5)       # its folder is a file: can't save
+            a.mark_traded("M", DAY)
+            self.assertIn("can't be saved", a.update(100.0, DAY))
+
+
+class TestStrictReplay(unittest.TestCase):
+    def test_unknown_time_reports_are_no_reports(self):
+        from nightshift.replay import TapeFeed
+        from nightshift.models import Snapshot
+        s = asyncio.run(TapeFeed({"M": {"top10_pct": 20.0}}).enrich(Snapshot("$M", "M", "P", 1.0, 1.0, 50_000, 0, 0, 0, 0, 120)))
+        self.assertIn("unknown time", s.safety_error)
+        s = asyncio.run(TapeFeed({"M": {"top10_pct": 20.0}}, point_in_time=False).enrich(
+            Snapshot("$M", "M", "P", 1.0, 1.0, 50_000, 0, 0, 0, 0, 120)))
+        self.assertIsNone(s.safety_error)
+
+
+class TestHaircutAndRollingPause(unittest.TestCase):
+    def engine(self, **risk):
+        from nightshift.engine import Engine
+        cfg = load_config(ROOT / "config/live.toml", {"exec": {"latency_ticks": 0, "confirm_polls": 0},
+                                                      "scanner": {"require_vol": False}, "risk": risk})
+        eng = Engine(cfg, None, Logger(None))
+        eng.start(DAY)
+        return eng
+
+    def test_haircut_lowers_marked_equity(self):
+        plain, cut = self.engine(), self.engine(mark_haircut_pct=15)
+        for eng in (plain, cut):
+            asyncio.run(eng._consider(DAY, Flag(clean_snap(price=1.0, t=DAY), ["spike"], "spike", "spike", 0.6, vol_pct=6.0)))
+        self.assertEqual(len(cut.exec.positions), 1)
+        held = next(iter(cut.exec.positions.values())).cost_open
+        self.assertAlmostEqual(plain.marked_equity() - cut.marked_equity(), 0.15 * (held + (plain.marked_equity() - plain.equity.closed)),
+                               delta=0.05)
+
+    def test_rolling_pause(self):
+        from nightshift.agents.executor import ExitResult
+        eng = self.engine(rolling_trades=3, rolling_loss_pct=3, rolling_pause_min=360, loss_streak=0)
+        eng.equity.pnls += [-1.5, -1.0]                                   # with this exit's -$1: -$3.50 over 3
+        eng.equity.closed = 60.0                                          # 3% of ~$59 = ~$1.77: tripped
+        p = type("P", (), {"id": 1, "sym": "$M", "mint": "M", "t_open": DAY, "entry_reason": "", "entry_price": 1.0,
+                           "size_pct": 3, "scaled": False, "playbook": "", "fees_paid": 0.0, "stop_price": 0.7})()
+        eng._on_exit(ExitResult(p, DAY + 60, 1.0, 1.0, 2.0, -1.0, -10.0, 0.0, 0.02, "stop"))
+        self.assertGreaterEqual(eng.paused_until, DAY + 60 + 359 * 60)
+        self.assertTrue(any(e["e"] == "pause" and "last 3 trades" in e["reason"] for e in eng.log.events))

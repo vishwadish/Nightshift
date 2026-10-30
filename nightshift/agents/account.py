@@ -7,8 +7,9 @@ One small JSON file per wallet (real / dry run: state/risk-<mode>-<address>.json
   high_water  the highest marked equity seen: below risk.max_drawdown_pct under it the account is locked until you
               reset it by hand (python -m nightshift risk --reset); a new day doesn't unlock it
   traded      tokens bought today: risk.one_trade_per_token_day refuses a second trade in any of them
-Marked equity is closed equity plus what the open positions would fetch if sold now (the engine's estimate), not
-their cost: open losses count.
+Marked equity is closed equity plus what the open positions would fetch if sold now (the engine's estimate, less
+risk.mark_haircut_pct), not their cost: open losses count. If the record can't be read or saved, no new entries
+(it fails closed: losing the record must never hand out a fresh budget).
 """
 from __future__ import annotations
 
@@ -22,10 +23,15 @@ class AccountRisk:
         self.path = Path(path)
         self.daily_loss_pct, self.max_drawdown_pct = daily_loss_pct, max_drawdown_pct
         self.state: dict = {}
-        try:
-            self.state = json.loads(self.path.read_text())
-        except (OSError, ValueError):
-            self.state = {}
+        self.broken: str | None = None    # can't read or write the record: no new entries (never fail open)
+        if self.path.exists():
+            try:
+                self.state = json.loads(self.path.read_text())
+                if not isinstance(self.state, dict):
+                    raise ValueError("not a JSON object")
+            except (OSError, ValueError) as e:
+                self.state = {}
+                self.broken = f"the risk record {self.path.name} can't be read ({type(e).__name__}); fix or remove it"
         self._saved = 0.0
 
     @staticmethod
@@ -40,6 +46,8 @@ class AccountRisk:
 
     def update(self, equity: float, t: float) -> str | None:
         """Record marked equity; the reason new entries must stop, or None."""
+        if self.broken:
+            return f"no new entries: {self.broken}"
         self._roll(equity, t)
         s = self.state
         s["last"] = round(equity, 4)
@@ -58,6 +66,8 @@ class AccountRisk:
         return why
 
     def traded_today(self, mint: str, t: float) -> bool:
+        if self.broken:                    # we can't tell: treat every token as already traded
+            return True
         return self.state.get("day") == self._today(t) and mint in self.state.get("traded", {})
 
     def mark_traded(self, mint: str, t: float) -> None:
@@ -75,8 +85,8 @@ class AccountRisk:
             tmp = self.path.with_suffix(".tmp")
             tmp.write_text(json.dumps(self.state, indent=1))
             tmp.replace(self.path)
-        except OSError:
-            pass
+        except OSError as e:
+            self.broken = f"the risk record {self.path.name} can't be saved ({e.strerror or type(e).__name__})"
 
     def reset_lock(self, equity: float | None = None) -> None:
         """By hand only: unlock the drawdown limit, and start the high-water mark again from here."""

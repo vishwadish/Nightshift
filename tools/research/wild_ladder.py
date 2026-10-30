@@ -16,7 +16,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from nightshift.config import load_config  # noqa: E402
-from nightshift.replay import load_rug_cache, load_tape, replay  # noqa: E402
+from nightshift.replay import load_rug_cache, load_tape  # noqa: E402
+from nightshift.replay import replay as _replay  # noqa: E402
+
+
+def replay(cfg, tapes, rug):
+    """Exploratory: these scripts read tapes from before 29 Oct, whose safety reports have no time, so they may use a
+    report from after a decision. Nothing they print counts toward a gate (that needs point-in-time data)."""
+    return _replay(cfg, tapes, rug, point_in_time=False)
 
 TAPES = sorted(glob.glob(str(ROOT / "logs/dryrun/tape-2026*.jsonl")))
 EXTRA = ROOT / "logs/research/rugcheck-extra.json"

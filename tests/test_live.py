@@ -328,9 +328,10 @@ class TestWatchListAndReplay(unittest.TestCase):
 
     def test_replay_missing_token_is_not_a_rug(self):
         from nightshift.replay import load_tape, replay
-        rug = {"M": {k: v for k, v in clean_snap().__dict__.items()
+        rug = {"M": {"history": [{"fetched_at": 0.0, **{k: v for k, v in clean_snap().__dict__.items()
                      if k in ("lp_locked_pct", "lp_lock_days", "dev_wallet_pct", "top10_pct", "mint_revoked",
-                              "freeze_revoked", "rugcheck_score", "insider_pct", "holders", "rugged")}}
+                              "freeze_revoked", "rugcheck_score", "insider_pct", "holders", "rugged",
+                              "dev_sold_pct_15m")}}]}}               # a point-in-time report, fetched before the tape
         with tempfile.TemporaryDirectory() as d:
             tape = Path(d) / "t.jsonl"
             rows = []

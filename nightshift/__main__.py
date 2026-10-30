@@ -54,9 +54,13 @@ def _cfg(args):
         over["run"]["chain"] = args.chain
     if getattr(args, "cmd", "") == "replay":
         over["run"]["feed"] = "live"
-    if getattr(args, "cmd", "") == "run" and getattr(args, "set", None):
+    sets = list(getattr(args, "set", None) or [])
+    if getattr(args, "cmd", "") == "run" and trade == "real":
+        from .profile import profile_sets              # real money: its locked profile first, any --set on top
+        sets = profile_sets() + sets
+    if getattr(args, "cmd", "") == "run" and sets:
         from .replay import parse_set
-        for section, kv in parse_set(args.set).items():
+        for section, kv in parse_set(sets).items():
             over.setdefault(section, {}).update(kv)
     default = LIVE_CFG if (trade and trade != "paper") or getattr(args, "cmd", "") in ("wallet", "replay") else DEFAULT_CFG
     cfg = load_config(args.config or default, over)
@@ -106,7 +110,11 @@ def _variants(args) -> list[tuple[str, str, list[str]]]:
             raise SystemExit(f"--compare: run id {rid!r} must be lower-case letters, digits or _")
         chain = getattr(args, "chain", None) or "solana"
         state = f"state-{rid}" if chain == "solana" else f"state-{chain}-{rid}"
-        out.append((rid, str(r.get("name") or rid), [f"live.state_dir={state}", *map(str, r.get("set", []))]))
+        prof = []
+        if r.get("profile"):                           # a lane running a whole profile (real_next: real money's)
+            from .profile import profile_sets
+            prof = profile_sets(ROOT / str(r["profile"]))
+        out.append((rid, str(r.get("name") or rid), [f"live.state_dir={state}", *prof, *map(str, r.get("set", []))]))
     if not out or len({rid for rid, *_ in out}) != len(out):
         raise SystemExit("--compare needs [[run]] entries with unique ids")
     return out
@@ -138,6 +146,11 @@ async def _run(args, keypair=None) -> None:
             print("note: no Jupiter API key (set JUPITER_API_KEY or `jup config set --api-key`), "
                   "so Jupiter is limited to ~0.5 requests/s")
         if cfg.run.trade == "real":
+            from .profile import check_real
+            bad = check_real(cfg, summary.get("start_equity"))
+            if bad:
+                raise SystemExit("real money refused: a protection is off or too loose (config/real_profile.toml, "
+                                 "nightshift/profile.py):\n  - " + "\n  - ".join(bad))
             _confirm_real(summary, cfg, args.confirm)
     stamp = time.strftime("%Y%m%d-%H%M%S")
     tag = cfg.run.feed if cfg.run.trade == "paper" else cfg.run.trade
@@ -286,6 +299,9 @@ def main(argv=None) -> None:
     rpl.add_argument("--rugcheck", help="extra RugCheck cache JSON (default: <tape>.rugcheck.json next to each tape)")
     rpl.add_argument("--fetch-rugcheck", action="store_true",
                      help="first fetch safety data for liquid tokens the tapes saw but nobody checked")
+    rpl.add_argument("--exploratory", action="store_true",
+                     help="also use safety reports of unknown time (tapes before 29 Oct, and --fetch-rugcheck's): they "
+                          "may be from after a decision, so the result can't count toward a gate")
 
     hs = sub.add_parser("hindsight", help="what happened to every token the bot bought, skipped or blocked")
     hs.add_argument("paths", nargs="*", default=[str(ROOT / "logs" / "dryrun")], help="log folders or files (default logs/dryrun)")
@@ -353,7 +369,9 @@ def main(argv=None) -> None:
             n = asyncio.run(fetch_rugcheck(args.tapes, cfg.scanner.min_liquidity_usd, rug,
                                        Path(args.rugcheck) if args.rugcheck else rug_cache_path(args.tapes[0])))
             print(f"fetched RugCheck data for {n} tokens")
-        res = replay(cfg, [load_tape(t) for t in args.tapes], rug)
+        res = replay(cfg, [load_tape(t) for t in args.tapes], rug, point_in_time=not args.exploratory)
+        if args.exploratory:
+            print("exploratory: safety reports of unknown time were used; this result can't count toward a gate")
         trades = res.pop("trade_list")
         print(json.dumps(res, indent=2))
         for e in trades:

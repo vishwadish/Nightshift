@@ -159,7 +159,7 @@ class Engine:
             c = self.exec.cfg_for(p) if hasattr(self.exec, "cfg_for") else self.cfg.exec
             fee = (dex_fee(c, liq) if p.pool_fee_pct is None else p.pool_fee_pct) + p.sell_tax_pct
             value = amm.sell(p.qty, p.last_price, liq, fee, c.network_fee_usd).usd if p.last_price > 0 and liq > 0 else 0.0
-            total += value - p.cost_open
+            total += value * (1 - self.cfg.risk.mark_haircut_pct / 100) - p.cost_open
         return total
 
     def _risk_check(self, t: float) -> None:
@@ -661,6 +661,12 @@ class Engine:
         self.emit("equity", x.t, balance=round(self.equity.closed, 2), wins=self.equity.wins,
                   losses=self.equity.losses, trades=self.equity.trades)
         r = self.cfg.risk
+        if r.rolling_trades and len(self.equity.pnls) >= r.rolling_trades and x.t >= self.paused_until:
+            lost = -sum(self.equity.pnls[-r.rolling_trades:])
+            if lost > r.rolling_loss_pct / 100 * self.equity.closed:
+                self.paused_until = x.t + r.rolling_pause_min * 60
+                self.emit("pause", x.t, reason=f"the last {r.rolling_trades} trades lost ${lost:.2f} (over "
+                                               f"{r.rolling_loss_pct:g}% of equity): no entries for {r.rolling_pause_min:g}m")
         if r.loss_streak and self.equity.loss_streak >= r.loss_streak and x.t >= self.paused_until:
             self.paused_until = x.t + r.loss_streak_pause_min * 60
             self.emit("pause", x.t, reason=f"{self.equity.loss_streak} losses in a row: no entries for "

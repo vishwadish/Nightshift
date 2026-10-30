@@ -140,6 +140,14 @@ class RiskCfg:
     # plus what open positions would fetch now. 0 / false = off
     daily_loss_pct: float = 0.0         # no new entries for the rest of the local day below today's start - x%
     max_drawdown_pct: float = 0.0       # locked (until reset by hand) below the account's high-water mark - x%
+    mark_haircut_pct: float = 0.0       # open positions count at this much under the pool model's sale value, for
+                                        # the kill switch and the account limits (the model can be stale or kind)
+    # rolling pause, fixed before any result (29 Oct): when the last rolling_trades closed trades together lost more
+    # than rolling_loss_pct of equity, no new entries for rolling_pause_min. 0 = off. Different from loss_streak
+    # (N losses in a row): a few big losses mixed with small wins still trip it
+    rolling_trades: int = 0
+    rolling_loss_pct: float = 3.0
+    rolling_pause_min: float = 360.0
     one_trade_per_token_day: bool = False   # one entry per token per local day: in the first real day, repeat trades
                                         # in the same token lost $13.04 over 8 trades with 1 winner (29 Oct audit)
     entry_hours: str = ""               # new entries only in these hours of this computer's clock, "21-7" = 21:00 to
