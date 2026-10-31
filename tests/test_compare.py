@@ -2,18 +2,22 @@
 import argparse
 import asyncio
 import json
+import random
 import re
 import shutil
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 from nightshift.agents import Logger
 from nightshift.agents.account import AccountRisk
+from nightshift.agents.executor import ExitResult
 from nightshift.config import load_config
-from nightshift.engine import Lane, _carried_balance, _last_balance, run_lanes
-from nightshift.models import Snapshot
+from nightshift.engine import Lane, _carried_balance, _carried_memory, _last_balance, _last_trades, _pause_end, run_lanes
+from nightshift.models import Flag, Snapshot
 from nightshift.picks import Picks
 from nightshift.server import ServedRun, serve
 
@@ -239,6 +243,232 @@ class TestCarriedBalance(unittest.TestCase):
             (Path(d) / "a_b-20261030-115000.jsonl").write_text('{"e":"equity","balance":1}\n')   # another lane
             log.write_text('{"e":"start","balance":55}\n')               # this session's own log
             self.assertEqual(_last_balance(log), 98)
+
+
+class RealWallet:
+    """What a restart sees of real money's executor: a funded wallet, its balance, nothing open."""
+    funded, address = True, "WALLET"
+
+    def __init__(self, balance, state_dir):
+        self.start_equity, self.positions = balance, {}
+        self.state_path = Path(state_dir) / "positions-real-WALLET.json"
+
+    def save_state(self):
+        pass
+
+    async def reconcile(self, closed):
+        return {}
+
+
+class TestCarriedMemory(unittest.TestCase):
+    """A restart doesn't change when a pause rule fires, in any mode: the closed trades they count, a losing streak and a pause
+    still running all come back."""
+
+    START = time.mktime((2026, 10, 1, 12, 0, 0, 0, 0, -1))
+    ROLLING = {"rolling_trades": 10, "rolling_loss_pct": 3, "rolling_pause_min": 360}             # exp_rolling
+    STREAK = {"loss_streak": 4, "loss_streak_pause_min": 60}                                      # every lane
+
+    def session(self, d, when, rules=None, wallet=None):
+        """A session that begins at `when`: the clock is moved there and its log named for that moment, as a real one is.
+        wallet: real money's balance, for a session of real money, logged and named the way `tools/real.sh` runs it."""
+        state, stamp = Path(d) / "state-a", time.strftime("%Y%m%d-%H%M%S", time.localtime(when))
+        cfg = load_config(ROOT / "config/live.toml", {"run": {"start_balance": 100, "trade": "paper" if wallet is None else "real"},
+                                                      "telegram": {"channels": []}, "live": {"state_dir": str(state), "on_stop": "keep"},
+                                                      "risk": {**self.ROLLING, **self.STREAK} if rules is None else rules})
+        ln = (Lane("a", "A", cfg, Logger(Path(d) / f"a-{stamp}.jsonl")) if wallet is None else
+              Lane("main", "live", cfg, Logger(Path(d) / f"live-real-{stamp}.jsonl"), RealWallet(wallet, state)))
+        self.addCleanup(ln.logger.close)
+        stop, real = asyncio.Event(), time.time
+        stop.set()
+        moved = when - real()
+        with mock.patch("time.time", lambda: real() + moved):
+            asyncio.run(run_lanes([ln], stop=stop, feed=CountingFeed()))
+        ln.eng.account.update(ln.eng.equity.closed, when)                # what a poll does: the lane's risk record now exists
+        return ln
+
+    def close(self, ln, when, pnl):
+        """A trade closing, booked the way the engine books one."""
+        p = SimpleNamespace(id=1, sym="$M", mint="M", t_open=when - 60, entry_reason="", entry_price=1.0, size_pct=3, scaled=False,
+                            playbook="", fees_paid=0.0, stop_price=0.7)
+        ln.eng._on_exit(ExitResult(p, when, 1.0, 1.0, 3.0, pnl, pnl, 0.0, 0.0, "stop", realized_now=pnl))
+
+    def pauses(self, ln):
+        return [e for e in ln.logger.events if e["e"] == "pause"]
+
+    def run_through(self, d, pnls, rules, restarts=(), real=False):
+        """The trades, 25 minutes apart, with a restart before each one in `restarts`: which fired a pause, when it ends and what
+        it said. real: real money, whose wallet holds what its trades left."""
+        fired, ln = [], self.session(d, self.START, rules, wallet=100.0 if real else None)
+        for i, pnl in enumerate(pnls):
+            when = self.START + (i + 1) * 1500
+            if i in restarts:
+                ln.logger.close()
+                ln = self.session(d, when - 60, rules, wallet=ln.eng.equity.closed if real else None)
+            before = ln.eng.paused_until
+            self.close(ln, when, pnl)
+            if ln.eng.paused_until != before:
+                fired.append((i, round(ln.eng.paused_until), self.pauses(ln)[-1]["reason"]))
+        return fired
+
+    def test_a_restart_anywhere_fires_the_same_pauses_at_the_same_trades(self):
+        rng = random.Random(7)
+        pnls = [rng.choice((-1.3, -0.9, -0.5, -0.2, 0.1, 0.4, 0.9)) for _ in range(60)]
+        both = {**self.ROLLING, **self.STREAK}
+        for real in (False, True):
+            for rules, words in ((both, "the last 10 trades lost"), (self.STREAK, "losses in a row")):
+                with tempfile.TemporaryDirectory() as d:
+                    straight = self.run_through(d, pnls, rules, real=real)
+                    self.assertTrue(any(words in f.read_text() for f in Path(d).glob("*.jsonl")))   # or this would prove nothing
+                carried = 0
+                for restarts in [{k} for k in range(60)] + [set(range(0, 60, 7)), set(range(60))]:
+                    with self.subTest(real=real, rule=words, restarts=sorted(restarts)[:3]), tempfile.TemporaryDirectory() as d:
+                        self.assertEqual(self.run_through(d, pnls, rules, restarts, real), straight)
+                        carried += sum("carried on from the last session: no entries" in f.read_text() for f in Path(d).glob("*.jsonl"))
+                self.assertGreater(carried, 3)                           # and some restarts fell inside a running pause
+
+    def test_exp_rollings_last_ten_trades_can_span_a_restart(self):
+        with tempfile.TemporaryDirectory() as d:
+            rolling = {**self.ROLLING, "loss_streak": 0}                 # on its own: six losses in a row would fire the other rule
+            a = self.session(d, self.START, rolling)                     # six before, as exp_rolling had on 30 Oct...
+            for i in range(6):
+                self.close(a, self.START + 60 + i, -0.4)
+            b = self.session(d, self.START + 600, rolling)               # ...and four after
+            for i in range(3):
+                self.close(b, self.START + 660 + i, -0.3)
+            self.assertEqual(b.eng.paused_until, 0.0)                    # nine trades: the rule needs ten
+            self.close(b, self.START + 700, -0.05)
+            self.assertEqual(b.eng.paused_until, self.START + 700 + 360 * 60)
+            self.assertIn("the last 10 trades lost $3.35", self.pauses(b)[-1]["reason"])
+
+    def test_carried_trades_stay_out_of_this_sessions_stats(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = self.session(d, self.START)
+            for i in range(3):
+                self.close(a, self.START + 60 + i, -1.0)
+            b = self.session(d, self.START + 600)
+            self.assertEqual((b.eng.equity.earlier, b.eng.equity.pnls, b.eng.equity.loss_streak), ([-1.0, -1.0, -1.0], [], 3))
+            self.assertTrue(any("last 3 closed trades" in e.get("reason", "") for e in b.logger.events if e["e"] == "health"))
+            self.close(b, self.START + 660, 0.5)
+            s = b.eng.equity.stats()
+            self.assertEqual((s["trades"], s["wins"], s["losses"], s["expectancy_usd"]), (1, 1, 0, 0.5))
+            self.assertEqual(b.eng.equity.loss_streak, 0)                # a win ends the streak, across the restart too
+
+    def test_a_running_pause_carries_on_and_doesnt_start_over(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = self.session(d, self.START)
+            for i in range(4):
+                self.close(a, self.START + 60 + i, -1.0)
+            end = a.eng.paused_until
+            self.assertEqual(end, self.START + 63 + 3600)
+            for gap in (600, 1200, 3000):                                # restart after restart: the same end each time
+                b = self.session(d, self.START + gap)
+                self.assertAlmostEqual(b.eng.paused_until, end, delta=0.5)
+                carried = self.pauses(b)[-1]
+                self.assertAlmostEqual(b.eng.t0 + carried["until"], end, delta=0.5)
+                self.assertIn(f"no entries for {(end - self.START - gap) / 60:.0f}m", carried["reason"])
+            over = self.session(d, end + 60)                             # over by the time it's back: it stays over
+            self.assertEqual((over.eng.paused_until, self.pauses(over)), (0.0, []))
+
+    def test_a_pause_that_only_gives_its_length_in_words(self):
+        with tempfile.TemporaryDirectory() as d:
+            stamp = time.strftime("%Y%m%d-%H%M%S", time.localtime(self.START))
+            log = Path(d) / f"a-{stamp}.jsonl"
+            log.write_text('{"e":"pause","t":600.0,"reason":"4 losses in a row: no entries for 60m"}\n')
+            self.assertEqual(_last_trades(Path(d) / "a-20261002-000000.jsonl", 4), ([], self.START + 600 + 3600))
+            log.write_text('{"e":"pause","t":600.0,"reason":"the last 10 trades lost $3.50 (over 3% of equity): no entries for 360m"}\n')
+            self.assertEqual(_last_trades(Path(d) / "a-20261002-000000.jsonl", 4), ([], self.START + 600 + 21600))
+            self.assertIsNone(_pause_end({"t": 600.0, "reason": "something else"}))
+
+    def test_the_words_the_engine_logs_today_read_the_same_as_their_deadline(self):
+        for rules, trades, words in ((self.STREAK, 4, "losses in a row"), ({**self.ROLLING, "loss_streak": 0}, 10, "the last 10 trades")):
+            with tempfile.TemporaryDirectory() as d:
+                a = self.session(d, self.START, rules)
+                for i in range(trades):
+                    self.close(a, self.START + 60 + i, -1.0)
+                e = self.pauses(a)[-1]
+                self.assertIn(words, e["reason"])
+                self.assertAlmostEqual(_pause_end({k: v for k, v in e.items() if k != "until"}), e["until"], delta=0.2)
+
+    def test_every_mode_remembers(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = self.session(d, self.START)
+            for i in range(4):
+                self.close(a, self.START + 60 + i, -1.0)
+            ln = self.session(d, self.START + 600)
+
+            def remembers(mode):
+                trades, until = _carried_memory(ln)
+                self.assertEqual(trades, [-1.0] * 4, mode)
+                self.assertAlmostEqual(until, a.eng.paused_until, delta=0.5, msg=mode)
+
+            remembers("paper")
+            ln.executor = SimpleNamespace(funded=True)
+            remembers("a funded dry run")
+            ln.cfg.run.trade = "real"
+            remembers("real money")
+            ln.cfg.live.on_stop = "flatten"
+            remembers("a session that sells up when it stops")
+            shutil.rmtree(Path(d) / "state-a")
+            remembers("its risk record gone: the logs still say")
+
+    def test_real_money_reads_its_wallet_and_keeps_its_pause_state(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = self.session(d, self.START, self.STREAK, wallet=76.05)
+            for i, pnl in enumerate((0.5, -1.0, -1.0, -1.0, -1.0)):
+                self.close(a, self.START + 60 + i, pnl)
+            end = a.eng.paused_until
+            self.assertEqual(end, self.START + 64 + 3600)                # fired before the restart
+            b = self.session(d, self.START + 600, self.STREAK, wallet=72.55)
+            eng, began = b.eng, next(e for e in b.logger.events if e["e"] == "start")
+            self.assertEqual((eng.equity.closed, began["balance"]), (72.55, 72.55))   # the wallet, not the log
+            self.assertNotIn("first", began)
+            self.assertEqual((eng.equity.earlier, eng.equity.pnls, eng.equity.loss_streak), ([0.5, -1.0, -1.0, -1.0, -1.0], [], 4))
+            self.assertAlmostEqual(eng.paused_until, end, delta=0.5)
+            self.assertIn("carried on from the last session", self.pauses(b)[-1]["reason"])
+            f = Flag(Snapshot("$N", "N", "P", self.START + 700, 1.0, 80_000, 2_000, 20_000, 50, 50, 120), ["spike"], "spike", "spike", 0.6, vol_pct=6.0)
+            asyncio.run(eng._consider(self.START + 700, f))              # no new buys while it runs
+            self.assertIn("cooling off", eng.last_reason["N"])
+            self.close(b, end + 60, -1.0)                                # over: the next loss counts on from the streak
+            self.assertEqual(eng.paused_until, end + 60 + 3600)
+            self.assertIn("5 losses in a row", self.pauses(b)[-1]["reason"])
+            self.assertEqual(eng.equity.stats()["trades"], 1)            # this session's stats are still this session's
+
+    def test_a_losing_streak_comes_back_in_full(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = self.session(d, self.START, self.STREAK)                 # a win, then losses across three sessions
+            self.close(a, self.START + 60, 1.0)
+            for i in range(3):
+                self.close(a, self.START + 61 + i, -1.0)
+            b = self.session(d, self.START + 600, self.STREAK)
+            for i in range(3):
+                self.close(b, self.START + 660 + i, -1.0)
+            c = self.session(d, self.START + 1200, self.STREAK)
+            self.assertEqual(c.eng.equity.loss_streak, 6)
+            self.assertEqual(c.eng.equity.earlier, [1.0] + [-1.0] * 6)   # back to the last win, and no further
+
+    def test_a_lane_with_no_pause_rules_reads_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            off = {"rolling_trades": 0, "loss_streak": 0}
+            a = self.session(d, self.START, off)
+            self.close(a, self.START + 60, -1.0)
+            self.assertEqual(self.session(d, self.START + 600, off).eng.equity.earlier, [])
+
+    def test_the_last_trades_are_this_lanes_newest_readable_ones(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "a-20261030-120000.jsonl"
+            self.assertEqual(_last_trades(log, 4), ([], 0.0))
+            (Path(d) / "a-20261030-090000.jsonl").write_text('{"e":"exit","t":1,"pnl_usd":1.0}\n{"e":"exit","t":2,"pnl_usd":2.0}\n')
+            (Path(d) / "a-20261030-100000.jsonl").write_text('{"e": "exit", "t": 1, "pnl_usd": 3.0}\n{"e":"scale","t":2,"pnl_usd":50}\n'
+                                                             '{"e":"mark","note":"exit"}\n{"e":"exit","t":3,"pnl_')
+            (Path(d) / "a-20261030-110000.jsonl").write_text("")         # crashed before it logged anything
+            (Path(d) / "a_b-20261030-115000.jsonl").write_text('{"e":"exit","t":1,"pnl_usd":70}\n')   # another lane
+            log.write_text('{"e":"exit","t":1,"pnl_usd":90}\n')          # this session's own log
+            self.assertEqual(_last_trades(log, 4)[0], [1.0, 2.0, 3.0])
+            self.assertEqual(_last_trades(log, 2)[0], [2.0, 3.0])
+            (Path(d) / "a-20261030-080000.jsonl").mkdir()                # can't be read: it isn't reached once there are enough
+            self.assertEqual(_last_trades(log, 3)[0], [1.0, 2.0, 3.0])
+            with self.assertRaises(OSError):                             # it's needed here: the start stops, no clean slate
+                _last_trades(log, 4)
 
 
 if __name__ == "__main__":

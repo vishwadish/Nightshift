@@ -20,6 +20,7 @@ class Equity:
         self.max_dd_pct = 0.0
         self.curve: list[tuple[float, float]] = []
         self.pnls: list[float] = []
+        self.earlier: list[float] = []   # the last trades before a restart: the pause rules read them, this session's stats don't
 
     @property
     def trades(self) -> int:
@@ -51,9 +52,14 @@ class Equity:
             self.gross_loss += -pnl
 
     @property
+    def recent(self) -> list[float]:
+        """Closed trades, oldest first, as far back as the pause rules look."""
+        return self.earlier + self.pnls
+
+    @property
     def loss_streak(self) -> int:
         n = 0
-        for x in reversed(self.pnls):
+        for x in reversed(self.recent):
             if x > 0:
                 break
             n += 1

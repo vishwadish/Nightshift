@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 import time
 from collections import deque
 import copy
@@ -14,6 +15,7 @@ from .agents import Equity, Logger, PaperExecutor, RugChecker, Scanner, Sizer
 from . import amm
 from .agents.executor import ExitResult, dex_fee, next_step, stop_distance, trail_distance
 from .config import Config, ScannerCfg, book_config, in_hours, playbooks
+from .experiments import _session_start
 from .models import Flag
 
 
@@ -665,16 +667,18 @@ class Engine:
         self.emit("equity", x.t, balance=round(self.equity.closed, 2), wins=self.equity.wins,
                   losses=self.equity.losses, trades=self.equity.trades)
         r = self.cfg.risk
-        if r.rolling_trades and len(self.equity.pnls) >= r.rolling_trades and x.t >= self.paused_until:
-            lost = -sum(self.equity.pnls[-r.rolling_trades:])
+        recent = self.equity.recent
+        if r.rolling_trades and len(recent) >= r.rolling_trades and x.t >= self.paused_until:
+            lost = -sum(recent[-r.rolling_trades:])
             if lost > r.rolling_loss_pct / 100 * self.equity.closed:
                 self.paused_until = x.t + r.rolling_pause_min * 60
-                self.emit("pause", x.t, reason=f"the last {r.rolling_trades} trades lost ${lost:.2f} (over "
-                                               f"{r.rolling_loss_pct:g}% of equity): no entries for {r.rolling_pause_min:g}m")
+                self.emit("pause", x.t, until=round(self.paused_until - self.t0, 1),
+                          reason=f"the last {r.rolling_trades} trades lost ${lost:.2f} (over "
+                                 f"{r.rolling_loss_pct:g}% of equity): no entries for {r.rolling_pause_min:g}m")
         if r.loss_streak and self.equity.loss_streak >= r.loss_streak and x.t >= self.paused_until:
             self.paused_until = x.t + r.loss_streak_pause_min * 60
-            self.emit("pause", x.t, reason=f"{self.equity.loss_streak} losses in a row: no entries for "
-                                           f"{r.loss_streak_pause_min:g}m")
+            self.emit("pause", x.t, until=round(self.paused_until - self.t0, 1),
+                      reason=f"{self.equity.loss_streak} losses in a row: no entries for {r.loss_streak_pause_min:g}m")
         floor = self.equity.start * (1 - r.kill_switch_dd_pct / 100)
         if self.equity.closed < floor:
             self.halt(x.t, f"kill switch: equity ${self.equity.closed:.2f} below ${floor:.2f} "
@@ -805,6 +809,45 @@ def _last_balance(log: Path) -> float | None:
     return None
 
 
+def _pause_end(e: dict) -> float | None:
+    """When a logged pause ends, on its session's clock. A pause logged before this was added only gives its length in words."""
+    if e.get("until") is not None:
+        return e["until"]
+    words = re.search(r"no entries for ([\d.]+)m", str(e.get("reason")))
+    return e.get("t", 0.0) + float(words[1]) * 60 if words else None
+
+
+def _last_trades(log: Path, keep: int) -> tuple[list[float], float]:
+    """This lane's closed trades, oldest first, back through the last `keep` and its last win (so a losing streak comes back in
+    full), and when the last pause it logged ends, from its own logs. A session logs any pause it carried on with, so reading
+    back only that far still finds a pause that's running. A log it needs but can't read stops the start: never a clean slate.
+    Logged profits are rounded to the cent, so a trade that made under half a cent reads as no win: a pause can only fire sooner."""
+    name = log.name.rsplit("-", 2)[0]
+    trades, until = [], 0.0
+    for path in sorted(log.parent.glob(f"{name}-*.jsonl"), reverse=True):
+        if path == log:
+            continue
+        t0, here = _session_start(path), []
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                if '"exit"' in line or '"pause"' in line:
+                    try:
+                        e = json.loads(line)
+                    except ValueError:
+                        continue                   # a line cut off by a crash
+                    if e.get("e") == "exit" and e.get("pnl_usd") is not None:
+                        here.append(e["pnl_usd"])
+                    elif e.get("e") == "pause" and t0 is not None and (end := _pause_end(e)) is not None:
+                        until = max(until, t0 + end)
+        trades = here + trades
+        if len(trades) >= keep and max(trades) > 0:
+            break
+    first = max(len(trades) - keep, 0)
+    while first > 0 and max(trades[first:]) <= 0:
+        first -= 1
+    return trades[first:], until
+
+
 def _carried_balance(ln: Lane, account) -> float | None:
     """A paper lane carries on from the balance its last session ended on, so the balance stays in step with its daily and
     drawdown records, which carry on too. Real money and a funded dry run read their wallet. A session that sells up when it
@@ -814,6 +857,14 @@ def _carried_balance(ln: Lane, account) -> float | None:
         return None
     last = _last_balance(ln.logger.path)
     return last if last and last > 0 else None
+
+
+def _carried_memory(ln: Lane) -> tuple[list[float], float]:
+    """What the pause rules remember, in every mode: the closed trades they count and when a pause they started ends. Real
+    money reads its balance from the wallet, but restarting must never get it round a loss pause, and "the last 10 closed
+    trades" doesn't stop at a session."""
+    keep = max(ln.cfg.risk.rolling_trades, ln.cfg.risk.loss_streak)
+    return _last_trades(ln.logger.path, keep) if keep and ln.logger.path is not None else ([], 0.0)
 
 
 async def run_lanes(lanes: list[Lane], stop: asyncio.Event | None = None, tape: Path | None = None, feed=None,
@@ -888,6 +939,13 @@ async def run_lanes(lanes: list[Lane], stop: asyncio.Event | None = None, tape: 
                      **_mcaps(p))
         if carried is not None:
             eng.emit("health", t, reason=f"balance carried on from the last session: ${carried:.2f}")
+        eng.equity.earlier, until = _carried_memory(ln)
+        if eng.equity.earlier:
+            eng.emit("health", t, reason=f"the pause rules carried on with the last {len(eng.equity.earlier)} closed trades")
+        if until > t:
+            eng.paused_until = until
+            eng.emit("pause", t, until=round(until - t, 1),
+                     reason=f"carried on from the last session: no entries for {(until - t) / 60:.0f}m")
         if warm:
             eng.emit("health", t, reason=f"restored price history for {warm} tokens from the last session")
     end = t + cfg.run.night_hours * 3600 if cfg.run.night_hours > 0 else float("inf")

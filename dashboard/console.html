@@ -693,7 +693,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
     let txt = "running", dot = "ok";
     if (!S.start) { txt = "waiting for data"; dot = ""; }
     if (S.regime && S.regime.risk_on === false) { txt = "market risk-off · no new buys"; dot = "warn"; }
-    if (S.paused && S.lastTick && S.lastTick.t < (S.paused.t + (S.cfg.risk?.loss_streak_pause_min || 60) * 60)) { txt = "cooling off after a losing streak"; dot = "warn"; }
+    if (S.paused && S.lastTick && S.lastTick.t < (S.paused.until ?? S.paused.t + (S.cfg.risk?.loss_streak_pause_min || 60) * 60)) { txt = "cooling off after a losing streak"; dot = "warn"; }
     if (S.userStop) { txt = "entries stopped by you · positions still managed"; dot = "warn"; }
     if (S.halted) { txt = "halted: " + S.halted; dot = "bad"; }
     if (S.morning) { txt = "session finished"; dot = ""; }
@@ -760,7 +760,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
       }
       if (S.halted) parts.push(`Halted: ${S.halted}.`);
       else if (S.userStop) parts.push("You stopped new entries; open positions are still managed.");
-      else if (S.paused && S.lastTick && S.lastTick.t < S.paused.t + (r.loss_streak_pause_min || 60) * 60) parts.push(`Cooling off after ${r.loss_streak} losses in a row, no new buys for now.`);
+      else if (S.paused && S.lastTick && S.lastTick.t < (S.paused.until ?? S.paused.t + (r.loss_streak_pause_min || 60) * 60)) parts.push(`Cooling off after ${r.loss_streak} losses in a row, no new buys for now.`);
       else if (S.regime && S.regime.risk_on === false) parts.push(S.regime.reason + ".");
       else { const b = buysOn(), n = S.lastTick?.tokens; if (b.length) parts.push(`Watching ${n ?? ""} token${n === 1 ? "" : "s"} for ${b.join(" and ")}.`); }
       text = parts.join(" ");

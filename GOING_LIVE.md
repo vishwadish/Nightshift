@@ -187,6 +187,17 @@ the balance stays in step with its daily and drawdown records. This ends the kno
 which stays as written. Balances already reset aren't restored. Gate figures come from the trades in the logs, so they don't
 change, and no rule changes. Real money still reads its wallet.
 
+**A restart no longer clears what the pause rules remember (30 Oct).** Every mode carries on with its recent closed trades, its
+losing streak in full, and any pause still running, which ends when it would have ended anyway. That's paper lanes, funded dry
+runs and real money alike, so restarting can't get real money round the 4-losses pause or a rolling pause. Real money still reads
+its balance from the wallet. All of it is read from that mode's own logs (real money's are `logs/live-real-*.jsonl`), so those
+have to stay in place: a log it needs but can't read stops the start. No threshold changes and neither does
+`config/real_profile.toml`, so the gate's count carries on, and `exp_rolling`'s last 10 trades are now the last 10, as its rule is
+written. Restarts hadn't cost a pre-registered lane a pause when this was written: at 20:41 on 30 Oct, `exp_rolling`'s last 10
+trades had lost $1.34 against a limit of $2.95. They had cost older lanes some. Replaying their trades with today's rule values
+and no restarts, `main`, `fast_steps`, `fast_tp15`, `router` and `router_jup` missed about 11 pauses between them, with about 30
+buys inside those pauses. A replay can't say what they'd have bought instead, and those results stay as they are.
+
 **2. Tiny real.** `tools/real.sh`, at the profile's sizes, for at least 2 weeks and 50 trades, with the same tests.
 
 **3. Only then** raise size, one step at a time, each step after another 50 trades that pass. A size change is an
