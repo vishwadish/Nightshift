@@ -525,8 +525,9 @@ class Engine:
             return f"{s.age_min:.0f} min old (needs {sc.min_age_min:g})"
         if "spike" in f.kinds and (s.vol_spike or 0) < sc.min_vol_spike:
             return f"spike {s.vol_spike or 0:.1f}× < {sc.min_vol_spike:g}×"
-        if s.txns_5m < sc.min_txns_5m or s.buy_share < sc.spike_min_buy_share:
-            return f"buyers {s.buy_share:.0%} of {s.txns_5m} trades (needs {sc.spike_min_buy_share:.0%} of {sc.min_txns_5m})"
+        share = s.buy_share or 0.0                 # None with no trades in 5 minutes: a flag always has some, a pick may not
+        if s.txns_5m < sc.min_txns_5m or share < sc.spike_min_buy_share:
+            return f"buyers {share:.0%} of {s.txns_5m} trades (needs {sc.spike_min_buy_share:.0%} of {sc.min_txns_5m})"
         if sc.max_run_up_pct:
             run = self.scanner.change_pct(s.mint, s.t, sc.run_up_window_min)
             if run is not None and run > sc.max_run_up_pct:

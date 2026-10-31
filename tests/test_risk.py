@@ -138,6 +138,34 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class TestPickWithNoRecentTrades(unittest.TestCase):
+    """A scanner flag always has trades behind it, but a pick doesn't have to."""
+
+    def consider(self, buys, sells):
+        from nightshift.engine import Engine
+        cfg = load_config(ROOT / "config/live.toml", {"run": {"playbooks": "config/playbooks.toml"}, "exec": {"latency_ticks": 0, "confirm_polls": 0}})
+        eng = Engine(cfg, None, Logger(None))
+        eng.start(DAY)
+        s = clean_snap(mint="Q", price=1.0, t=DAY)
+        s.buys_5m, s.sells_5m = buys, sells
+        asyncio.run(eng._consider(DAY, Flag(s, ["pick"], "your pick", "your pick", 0.5, vol_pct=6.0)))
+        return eng
+
+    def test_no_trades_in_five_minutes_is_refused_not_a_crash(self):
+        eng = self.consider(0, 0)
+        self.assertEqual(eng.exec.positions, {})
+        self.assertIn("buyers 0% of 0 trades", eng.last_reason["Q"])
+
+    def test_too_few_trades_says_the_same_as_ever(self):
+        eng = self.consider(3, 1)
+        self.assertEqual(eng.exec.positions, {})
+        self.assertIn("buyers 75% of 4 trades", eng.last_reason["Q"])
+
+    def test_a_pick_with_enough_trades_gets_past_the_check(self):
+        eng = self.consider(60, 20)
+        self.assertNotIn("buyers", eng.last_reason.get("Q", ""))
+
+
 class TestPointInTimeSafety(unittest.TestCase):
     def test_replay_uses_only_reports_fetched_by_then(self):
         from nightshift.replay import TapeFeed
