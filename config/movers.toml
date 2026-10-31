@@ -1,0 +1,45 @@
+# The CoinGecko top-movers experiment: paper only, in its own process (tools/movers.sh), with its own state folder and logs.
+# It can't place a real trade or change a running lane: there is no setting here for real money, and no other part of
+# Nightshift imports nightshift/movers. The rules it judges itself by are fixed in
+# logs/research/PREREGISTERED-2026-10-30-top-movers.md: don't tune these values against its own results.
+
+[signal]
+# CoinGecko's own top_gainers_losers endpoint needs the Analyst plan; this key is on Basic (HTTP 401, error 10005). So the
+# list is built from coins/markets: every coin in the list, ranked here by 24h change, with that endpoint's own filters
+# (top 30, at least $50k of 24h volume). Each page is 250 coins by market cap and costs 1 credit.
+category = "solana-ecosystem"   # polled every poll_minutes: Solana is the only market Nightshift can trade
+solana_pages = 1
+poll_minutes = 15.0             # 96 credits a day. The 24h change moves slowly, so this adds up to 15 min of delay
+global_pages = 4                # the whole top 1,000, only to count how many gainers are outside Solana...
+global_every_hours = 6.0        # ...so rarely: 16 credits a day
+top_n = 30
+min_volume_usd = 50000.0
+min_gain_pct = 20.0             # a coin in the top 30 with at least this 24h gain opens an episode
+rearm_hours = 24.0              # off the list this long, then back: a new episode. Sooner is the same one
+
+[credits]
+# The plan is 100,000 a month and the bots' caps are about 45,000 with ETH, BASE and BNB archived. A restart can't refill any
+# of these: they're saved with the experiment's state.
+credits_per_day = 150           # everything this experiment may spend in a day
+tickers_per_day = 20            # of those, venue look-ups (coins/{id}/tickers): Solana coins first
+monthly_floor_pct = 30.0        # under this share of the month's credits left, it stops spending. The bots stop at 10%,
+                                # so this always gives way first
+
+[classify]
+cex_share_pct = 80.0            # at least this share of ticker volume on centralized exchanges: "centralized-exchange dominated"
+
+[forward]
+delay_s = 60.0                  # entry = the first price at least this long after detection: execution delay
+size_usd = 3.0                  # real money's cap per trade (config/real_profile.toml). Fees and pool impact are charged on it,
+                                # both legs, by the same model as paper fills (nightshift/amm.py, exec.dex_fee_tiers)
+price_every_s = 60.0            # DexScreener, free: forward prices of the Solana coins being followed
+
+[lanes]
+run_lanes = true                # the paper lanes. false = monitor and forward returns only
+max_priority = 20               # at most this many coins handed to the lanes at once
+compare_lanes = ["real_next", "main", "router"]   # existing lanes whose logs are read for what they decided
+
+[paths]
+state_dir = "state-movers"      # this folder, plus state-movers-signal and state-movers-holders for the lanes
+log_dir = "logs/movers"
+tape_dir = "logs/dryrun"        # the Solana bot's tapes and logs: read only

@@ -271,6 +271,16 @@ Insider Calls is the first source that beats random entries, but it's fading (ol
 
 The first channel tested (a private-sale group, 2.5 years): 38 addresses, but only 12 were tokens; the rest were buyer wallets and pools quoted in buy-bot posts. 10 of the 12 tokens have no liquidity today. Nothing to wire in. For a tip you trust, paste it into **Your picks** instead.
 
+### Paper experiment: CoinGecko top movers
+
+A separate experiment, in its own process with its own state and logs. Nothing else imports it, it loads no wallet or swap code, and it can't place a real order or change a running lane. It's judged by rules written down before its results came in: they don't count until its pre-registration is on GitHub.
+
+```bash
+tools/movers.sh start | stop | restart | status | report      # config/movers.toml
+```
+
+**CoinGecko top movers** (`logs/research/PREREGISTERED-2026-10-30-top-movers.md`). A coin on the top gainers has already risen: does it still have a move left, after costs? It polls CoinGecko's Solana list every 15 minutes and the whole top 1,000 every 6 hours (about 113 credits a day, capped at 150; CoinGecko's own gainers endpoint needs a higher plan, so the list is ranked here), records why the bot did or didn't trade each mover, and follows its price for 24 hours. Two paper lanes run the real-money profile on the movers: one as it is, and one where top-10 concentration leaves out vesting contracts, pools, burn addresses, bridges and likely exchanges. The 30% rule isn't changed anywhere else. `tools/research/movers_study.py` is a 30-day study of the same signal, for context: `logs/research/2026-10-30-top-movers-study.md`.
+
 ### Hindsight: what happened to everything the bot bought, skipped or blocked
 
 ```bash
@@ -382,6 +392,7 @@ Solana over the same hours, and
 | `tools/research/` · `logs/research/` | the studies behind the rules (sweeps, scenarios, router, scalping) and their results |
 | `tools/dryrun.sh` · `config/compare.toml` | the side-by-side dry run (one process, every rule set in the compare file), kept running 24/7 |
 | `tools/chains.sh` · `config/compare-chains.toml` | the same rules paper-trading Ethereum, Base and BNB Chain, one process per chain. Archived on 30 Oct |
+| `nightshift/movers/` · `tools/movers.sh` · `config/movers.toml` | paper experiment: do CoinGecko's top movers still have a move left to trade? |
 | `nightshift/shell.py` · `dashboard/shell.html` | the one console: every bot behind one page, picked from a sidebar |
 
 ```bash
