@@ -5,8 +5,8 @@
 #   tools/dryrun.sh autostart on | off       # come back by itself after a restart or log-in
 #
 # One bot process runs every rule set in config/compare.toml on one shared market feed, and the one console shows
-# it next to every other bot (the real wallet, the ETH / BASE / BNB paper runs of tools/chains.sh):
-#   one console  http://127.0.0.1:8787              SOL wallet · SOL · ETH · BASE · BNB · Compare, in a sidebar
+# it next to the real wallet (ETH, BASE and BNB were archived on 30 Oct: tools/chains.sh):
+#   one console  http://127.0.0.1:8787              SOL wallet · SOL · Compare, in a sidebar
 #   (this bot's own page is http://127.0.0.1:8788; the one console frames it)
 # It also records the market tape (~70 MB/day). If it exits (crash, network trouble, `restart` after a code
 # change) it starts again 30 s later. Every morning from 08:00 it writes the hindsight report for the last 24 h

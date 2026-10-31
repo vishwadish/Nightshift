@@ -1,4 +1,5 @@
-"""The one console: every bot behind one page, picked from a sidebar (SOL wallet, SOL, ETH, BASE, BNB, Compare).
+"""The one console: every bot behind one page, picked from a sidebar (SOL wallet, SOL, Compare). ETH, BASE and BNB were
+archived on 30 Oct to concentrate on Solana and save API credits: they come back here if tools/chains.sh is started.
 
   python -m nightshift shell            # http://127.0.0.1:8787 (tools/dryrun.sh start runs it)
 
@@ -34,15 +35,16 @@ class Bot:
     kind: str           # "real" | "paper"
     port: int
     start: str          # how to start it, shown while it isn't running
+    archived: bool = False   # stopped on purpose: off the sidebar unless it's running again
 
 
 REAL_CMD = "tools/real.sh"
 BOTS = [
     Bot("wallet", "SOL", "Real wallet", "solana", "real", 8790, f"in your Terminal (it asks for your passphrase): {REAL_CMD}"),
     Bot("sol", "SOL", "Solana", "solana", "paper", 8788, "tools/dryrun.sh start"),
-    Bot("eth", "ETH", "Ethereum", "ethereum", "paper", 8791, "tools/chains.sh start"),
-    Bot("base", "BASE", "Base", "base", "paper", 8792, "tools/chains.sh start"),
-    Bot("bnb", "BNB", "BNB Chain", "bsc", "paper", 8793, "tools/chains.sh start"),
+    Bot("eth", "ETH", "Ethereum", "ethereum", "paper", 8791, "tools/chains.sh start", True),
+    Bot("base", "BASE", "Base", "base", "paper", 8792, "tools/chains.sh start", True),
+    Bot("bnb", "BNB", "BNB Chain", "bsc", "paper", 8793, "tools/chains.sh start", True),
 ]
 # the page frames only its own comparison page and the bots' consoles, and nothing may frame it
 SHELL_CSP = csp("'none'", "'self' " + " ".join(f"http://127.0.0.1:{b.port}" for b in BOTS))
@@ -79,6 +81,8 @@ class Shell:
         found = await asyncio.gather(*(get_json(b.port, "/api/runs") for b in self.bots))
         out = []
         for b, doc in zip(self.bots, found):
+            if b.archived and doc is None:
+                continue
             out.append({"key": b.key, "label": b.label, "title": b.title, "chain": b.chain, "kind": b.kind,
                         "port": b.port, "url": f"http://127.0.0.1:{b.port}/", "online": doc is not None,
                         "embed": bool(doc and doc.get("embed")),     # older bots refuse to be framed

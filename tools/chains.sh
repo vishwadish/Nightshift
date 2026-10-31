@@ -1,4 +1,7 @@
 #!/bin/bash
+# ARCHIVED 30 Oct: stopped to concentrate on Solana and save API credits. Code, logs (logs/chains/) and state folders
+# are all kept; `tools/chains.sh start` brings them back, with their sidebar entries and the comparison on Compare.
+#
 # The same rules on Ethereum, Base and BNB Chain: paper trading on each chain's live market, nothing is ever sent
 # and no wallet is used. One bot process per chain, each running config/compare-chains.toml (the router rules real
 # money runs on Solana, and the 28 Oct live rules), so the results line up with the Solana dry run of the same ids.

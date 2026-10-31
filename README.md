@@ -338,7 +338,7 @@ The pause rules carry on in every mode, real money included: the closed trades t
 - **Checking use:** `python -m nightshift coingecko` shows the plan and this month's use.
 - **The key:** it's sent in a header, never in a URL, so it can't reach a log.
 
-**Other chains (`run --chain ethereum|base|bsc`).** The same rules on another market, paper trading only (no wallet,
+**Other chains (`run --chain ethereum|base|bsc`). Archived on 30 Oct:** stopped to concentrate on Solana and save API credits. The code, logs and state folders are all kept, and `tools/chains.sh start` brings them back, with their sidebar entries and the comparison on Compare. What follows describes them when running. The same rules on another market, paper trading only (no wallet,
 nothing sent): DexScreener and GeckoTerminal for that network, GoPlus's token security report instead of RugCheck,
 mapped onto the same safety fields so the rug rules don't change (an owner who can still mint, pause or blacklist
 counts as mint/freeze authority; honeypots, unsellable tokens, changeable or >10% taxes and unpublished code are
@@ -381,7 +381,7 @@ Solana over the same hours, and
 | `config/playbooks.toml` | one wallet, rules per token: which tokens each playbook takes and its rules |
 | `tools/research/` · `logs/research/` | the studies behind the rules (sweeps, scenarios, router, scalping) and their results |
 | `tools/dryrun.sh` · `config/compare.toml` | the side-by-side dry run (one process, every rule set in the compare file), kept running 24/7 |
-| `tools/chains.sh` · `config/compare-chains.toml` | the same rules paper-trading Ethereum, Base and BNB Chain, one process per chain |
+| `tools/chains.sh` · `config/compare-chains.toml` | the same rules paper-trading Ethereum, Base and BNB Chain, one process per chain. Archived on 30 Oct |
 | `nightshift/shell.py` · `dashboard/shell.html` | the one console: every bot behind one page, picked from a sidebar |
 
 ```bash

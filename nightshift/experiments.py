@@ -227,11 +227,12 @@ CHAIN_LANES = ("router", "main")
 
 def chains(chain_dir: Path, solana_dir: Path, now: float | None = None) -> dict:
     """The same rule sets on four markets over the same hours: Solana's dry run against the paper runs on the other
-    chains (tools/chains.sh, <chain_dir>/<chain>/). The window starts when the first chain run did."""
+    chains (tools/chains.sh, <chain_dir>/<chain>/). The window starts when the first chain run did. Those bots were archived
+    on 30 Oct: while they're stopped Solana's numbers would run on past theirs, so nothing is shown. Their logs stay."""
     chain_dir, solana_dir = Path(chain_dir), Path(solana_dir)
     starts = [_session_start(f) for f in chain_dir.glob("*/router-*.jsonl")]
     starts = [x for x in starts if x]
-    if not starts:
+    if not starts or not (chain_dir / "chains.on").exists():
         return {"found": False, "chains": []}
     since, now = min(starts), now or time.time()
     out = []

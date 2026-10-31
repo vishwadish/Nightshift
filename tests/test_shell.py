@@ -44,6 +44,15 @@ class TestShell(unittest.TestCase):
         self.assertEqual((d["wallet"]["online"], d["wallet"]["embed"]), (True, False))   # shown as numbers, not framed
         self.assertEqual((d["bnb"]["online"], d["bnb"]["runs"]), (False, []))
 
+    def test_an_archived_bot_leaves_the_sidebar_until_it_runs_again(self):
+        async def fn(port, bots):
+            bots[2].archived = True                                      # stopped: gone
+            gone = json.loads((await request(port, "GET", "/api/bots"))[2])
+            bots[1].archived = True                                      # still running: still shown
+            kept = json.loads((await request(port, "GET", "/api/bots"))[2])
+            return [b["key"] for b in gone["bots"]], [b["key"] for b in kept["bots"]]
+        self.assertEqual(self.with_bots(fn), (["wallet", "eth"], ["wallet", "eth"]))
+
     def test_page_frames_only_the_bots_and_cant_be_framed(self):
         async def fn(port, bots):
             return await request(port, "GET", "/"), bots

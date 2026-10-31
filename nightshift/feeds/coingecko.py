@@ -12,6 +12,7 @@ hindsight report, Telegram backtests, research) use it first, up to a cap per ru
                       real money 200, ETH, BASE, BNB 100 each                                 <=   800 a day
   batch jobs          hindsight 600 a run (daily), backtests 300 a run
   => about 81,000 a month at most. And a guard: below 10% of the month's calls left, the bots stop using it.
+ETH, BASE and BNB were archived on 30 Oct (tools/chains.sh is stopped), which takes 1,200 a day off those caps.
 `python -m nightshift coingecko` shows the plan and this month's use.
 """
 from __future__ import annotations
