@@ -1,0 +1,46 @@
+# Telegram discovery + stronger safety checks: a paper-only experiment (tools/tgcalls.sh), in its own process, folders and logs.
+# A Telegram post only puts a token on a watch list: it never counts as a reason to buy. There's no setting here for real money.
+# Every value below is fixed in logs/research/PREREGISTERED-2026-10-30-telegram-discovery.md. Changing one means a new
+# experiment name, a new document and a new count.
+
+[telegram]
+channel = "faycalldegen"        # read from its public page, t.me/s/<channel>. No login, no account
+poll_seconds = 60.0             # the polling delay every result includes. 30 s is the least this project uses for a public page
+backoff_max_seconds = 900.0     # after failures: double the wait each time, up to this. It keeps trying, and nothing else waits for it
+backfill_pages = 40             # first run only: older posts, read to learn which contracts were already called. Never scored
+edit_grace_seconds = 600.0      # an edited post first seen later than this after it was written can't be trusted as a first call
+
+[watch]
+watch_hours = 24.0              # how long a called token stays on the lanes' watch list
+path_hours = 25.5               # how long its prices are kept: long enough to finish a trade that started late in that day
+price_every_s = 30.0            # DexScreener, free: this experiment's own record of each token's price
+max_watch = 60                  # at most this many tokens at once. Any turned away are counted
+
+[flow]                          # lanes C and E. Distinct wallets, not transactions. GeckoTerminal's last 300 trades, free
+min_buyers_5m = 10
+max_top_buyer_pct = 30.0
+max_churn_pct = 50.0
+require_covered = true          # those 300 trades must reach back the whole 5 minutes
+
+[depth]                         # lanes D and E
+min_liq_to_mcap_pct = 5.0
+max_drop_6h_pct = 30.0
+max_drop_12h_pct = 40.0
+max_drop_24h_pct = 50.0
+
+[costs]
+size_usd = 3.0                  # real money's cap per trade (config/real_profile.toml)
+network_fee_usd = 0.03          # a leg: exec.network_fee_usd, the paper-fill model's figure
+max_roundtrip_loss_pct = 4.0    # live.max_roundtrip_loss_pct: over this, real money refuses the token. All lanes B to E do too
+bad_cost_multiplier = 2.0       # bad-case costs: twice the quoted round trip...
+bad_cost_extra_pct = 2.0        # ...plus this
+latencies_s = [60, 300]         # simulated execution delay: one minute and five minutes
+
+[credits]
+paid_fallback_per_day = 30      # CoinGecko's paid API, only when GeckoTerminal's free tier refuses. 0 = never
+monthly_floor_pct = 30.0        # under this share of the month's credits left, none at all. The bots stop at 10%
+
+[paths]
+state_dir = "state-tgcalls"     # this folder, plus state-tgcalls-b, -c, -d and -e for the lanes
+log_dir = "logs/tgcalls"
+tape_dir = "logs/dryrun"        # the Solana bot's tapes and logs: read only

@@ -271,15 +271,18 @@ Insider Calls is the first source that beats random entries, but it's fading (ol
 
 The first channel tested (a private-sale group, 2.5 years): 38 addresses, but only 12 were tokens; the rest were buyer wallets and pools quoted in buy-bot posts. 10 of the 12 tokens have no liquidity today. Nothing to wire in. For a tip you trust, paste it into **Your picks** instead.
 
-### Paper experiment: CoinGecko top movers
+### Paper experiments: top movers and Telegram discovery
 
-A separate experiment, in its own process with its own state and logs. Nothing else imports it, it loads no wallet or swap code, and it can't place a real order or change a running lane. It's judged by rules written down before its results came in: they don't count until its pre-registration is on GitHub.
+Two separate experiments, each in its own process with its own state and logs. Nothing else imports them, they load no wallet or swap code, and they can't place a real order or change a running lane. Each is judged by rules written down before its results came in: they don't count until their pre-registration is on GitHub.
 
 ```bash
 tools/movers.sh start | stop | restart | status | report      # config/movers.toml
+tools/tgcalls.sh start | stop | restart | status | report     # config/tgcalls.toml
 ```
 
 **CoinGecko top movers** (`logs/research/PREREGISTERED-2026-10-30-top-movers.md`). A coin on the top gainers has already risen: does it still have a move left, after costs? It polls CoinGecko's Solana list every 15 minutes and the whole top 1,000 every 6 hours (about 113 credits a day, capped at 150; CoinGecko's own gainers endpoint needs a higher plan, so the list is ranked here), records why the bot did or didn't trade each mover, and follows its price for 24 hours. Two paper lanes run the real-money profile on the movers: one as it is, and one where top-10 concentration leaves out vesting contracts, pools, burn addresses, bridges and likely exchanges. The 30% rule isn't changed anywhere else. `tools/research/movers_study.py` is a 30-day study of the same signal, for context: `logs/research/2026-10-30-top-movers-study.md`.
+
+**Telegram discovery** (`logs/research/PREREGISTERED-2026-10-30-telegram-discovery.md`). Copying `t.me/faycalldegen` loses money, so a post only puts a token on a watch list, and it never counts as a reason to buy. It reads the channel's public page every minute with no login, keeps only each contract's first public mention, and follows what it did next (lane A, no trades). Lanes B to E can buy only on Nightshift's own signal, through the quick playbook's rules and a sell route, with wallet-flow checks, depth and crash checks, or both on top. Anything missing refuses the trade and is counted. Each lane's trades are scored at a 1-minute and a 5-minute delay, at normal and bad-case costs.
 
 ### Hindsight: what happened to everything the bot bought, skipped or blocked
 
@@ -393,6 +396,7 @@ Solana over the same hours, and
 | `tools/dryrun.sh` · `config/compare.toml` | the side-by-side dry run (one process, every rule set in the compare file), kept running 24/7 |
 | `tools/chains.sh` · `config/compare-chains.toml` | the same rules paper-trading Ethereum, Base and BNB Chain, one process per chain. Archived on 30 Oct |
 | `nightshift/movers/` · `tools/movers.sh` · `config/movers.toml` | paper experiment: do CoinGecko's top movers still have a move left to trade? |
+| `nightshift/tgcalls/` · `tools/tgcalls.sh` · `config/tgcalls.toml` | paper experiment: Telegram calls as a watch list, with Nightshift's own signal and stronger checks |
 | `nightshift/shell.py` · `dashboard/shell.html` | the one console: every bot behind one page, picked from a sidebar |
 
 ```bash
