@@ -14,6 +14,7 @@ import json
 import os
 import time
 from datetime import datetime
+from http.client import HTTPException
 from pathlib import Path
 
 from ..feeds.http import ApiError
@@ -119,8 +120,8 @@ class CoinGecko:
                     problem += " (this plan can't use it)"
                 if e.status != 429 and e.status < 500:
                     return self._old_copy(path, problem)
-            except (OSError, TimeoutError, asyncio.TimeoutError, ValueError) as e:
-                problem = type(e).__name__
+            except (OSError, TimeoutError, asyncio.TimeoutError, ValueError, HTTPException) as e:
+                problem = type(e).__name__         # HTTPException: an answer cut off mid-transfer (IncompleteRead, 31 Oct)
             else:
                 if doc is None:
                     return self._old_copy(path, "HTTP 404")

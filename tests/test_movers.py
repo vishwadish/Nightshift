@@ -136,6 +136,16 @@ class TestRateLimitsAndRetries(unittest.TestCase):
         with self.assertRaises(Unavailable):
             asyncio.run(cg.get("/none"))
 
+    def test_an_answer_cut_off_mid_transfer_is_retried_not_a_crash(self):
+        import http.client                                               # it stopped the experiment on 31 Oct
+        cg, http_, sleeps = client({"/x": Seq([http.client.IncompleteRead(b"x" * 10, 50), {"ok": 1}])})
+        self.assertEqual(asyncio.run(cg.get("/x")), {"ok": 1})
+        self.assertEqual(sleeps, [5])
+        cg, _, _ = client({"/y": http.client.IncompleteRead(b"x", 5)})
+        with self.assertRaises(Unavailable) as e:
+            asyncio.run(cg.get("/y"))
+        self.assertIn("IncompleteRead", str(e.exception))
+
     def test_its_rate_limit_and_key_are_set_at_the_client(self):
         with tempfile.TemporaryDirectory() as d, mock.patch("nightshift.movers.__main__.find_key", return_value="SECRETKEY"):
             from nightshift.movers.__main__ import build

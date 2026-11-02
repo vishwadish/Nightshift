@@ -738,6 +738,14 @@ class TestFacts(unittest.TestCase):
         self.assertEqual(facts.api["geckoterminal"]["failures"], 2)
         self.assertEqual(f["market_cap_usd"], 1_000_000.0)               # the others still came through
 
+    def test_an_answer_cut_off_mid_transfer_leaves_that_fact_missing(self):
+        import http.client
+        facts = self.facts(gt=StubGet({"trades": http.client.IncompleteRead(b"x", 5), "ohlcv": http.client.RemoteDisconnected("gone")}))
+        f = asyncio.run(facts.get(snap(A, NOON)))
+        self.assertIsNone(f["buyers_5m"])
+        self.assertEqual(facts.api["geckoterminal"]["failures"], 2)
+        self.assertEqual(f["market_cap_usd"], 1_000_000.0)
+
     def test_paid_credits_only_when_free_refuses_and_only_up_to_the_cap(self):
         budget = Budget({}, 1, 0, 30.0, clock=lambda: NOON)
         pro = StubGet({"trades": {"data": [trade("p", "buy", 10, 10)]}})

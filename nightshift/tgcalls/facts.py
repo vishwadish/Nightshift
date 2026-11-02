@@ -10,6 +10,7 @@ A missing value never passes: every check on one refuses the trade and says "mis
 from __future__ import annotations
 
 import time
+from http.client import HTTPException
 
 from ..feeds.coingecko import PRO, parse_breadth
 from ..feeds.http import ApiError
@@ -141,7 +142,7 @@ class Facts:
             doc = await http.get_json(url, retries=0)
             self.count(source, doc is not None)
             return doc
-        except (ApiError, OSError, TimeoutError, ValueError):
+        except (ApiError, OSError, TimeoutError, ValueError, HTTPException):    # HTTPException: an answer cut off mid-transfer
             self.count(source, False)
             return None
 
