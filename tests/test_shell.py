@@ -36,6 +36,28 @@ class TestShell(unittest.TestCase):
                     s.close()
         return asyncio.run(go())
 
+    def test_the_sidebar_answers_while_the_comparison_is_being_read(self):
+        """2 Nov: the comparison read every log on the one console's only thread, 26 s a time, and the page went dead."""
+        import time as _time
+        from unittest import mock
+
+        def slow(*a, **k):
+            _time.sleep(1.5)                                     # a cold read of the logs, in a worker thread
+            return {"runs": [], "found": False}
+
+        async def fn(port, bots):
+            t = _time.monotonic()                                # from before: a blocked loop would stop a later clock too
+            busy = asyncio.create_task(request(port, "GET", "/api/experiments"))
+            await asyncio.sleep(0.2)
+            status = (await request(port, "GET", "/api/bots"))[0]
+            waited = _time.monotonic() - t
+            await busy
+            return status, waited
+        with mock.patch("nightshift.experiments.summarize", slow):
+            status, waited = self.with_bots(fn)
+        self.assertEqual(status, 200)
+        self.assertLess(waited, 1.0)
+
     def test_bots_status(self):
         async def fn(port, bots):
             return json.loads((await request(port, "GET", "/api/bots"))[2])

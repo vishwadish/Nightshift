@@ -26,6 +26,87 @@ def exit_ev(t, sym, usd, pct, reason="time stop 60m"):
             "reason": reason}
 
 
+class TestReadsOnlyWhatsNew(unittest.TestCase):
+    """Logs only grow, so each summary reads on from where the last one stopped (2 Nov: reading 1 GB of logs again took
+    26 s at full CPU, every 20 s while /experiments was open, and the one console answered nothing else meanwhile)."""
+
+    def setUp(self):
+        from nightshift import experiments
+        self.x = experiments
+        experiments._parts.clear()
+        self.addCleanup(experiments._parts.clear)
+
+    def line(self, e):
+        return (json.dumps(e, separators=(",", ":")) + "\n").encode()     # as the Logger writes it
+
+    def fresh(self, files, since=None):
+        self.x._parts.clear()
+        return self.x._read(files, since)
+
+    def test_a_growing_log_reads_the_same_as_reading_it_fresh(self):
+        import random
+        rng = random.Random(3)
+        kinds = ["mark"] * 12 + ["tick"] * 4 + ["flag", "filter", "exit", "episode", "enter", "market"]
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "lane-20261102-120000.jsonl"
+            body = self.line({"e": "start", "t": 0.0, "config": {"exec": {"time_stop_min": 45}}})
+            for i in range(1, 600):
+                k = rng.choice(kinds)
+                e = {"e": k, "t": float(i), "clock": "12:00:00"}
+                if k == "filter":
+                    e["reason"] = rng.choice(["LP not locked", "mint authority unknown"])
+                if k == "exit":
+                    e.update(sym=f"$T{i % 5}", pnl_usd=round(rng.uniform(-1, 1), 2), pnl_pct=1.0, held_min=3.0, reason="time stop")
+                body += self.line(e)
+            for since in (None, time.mktime((2026, 11, 2, 12, 5, 0, 0, 0, -1))):
+                with self.subTest(since=since):
+                    f.write_bytes(b"")
+                    self.x._parts.clear()
+                    pos = 0
+                    while pos < len(body):                    # written in pieces that cut lines anywhere, read after each
+                        pos = min(pos + rng.randint(1, 900), len(body))
+                        f.write_bytes(body[:pos])
+                        grown = self.x._read([f], since)
+                    self.assertEqual(grown, self.fresh([f], since))
+                    self.assertGreater(grown["blocked"] + len(grown["trades"]), 20)   # or it would prove nothing
+
+    def test_the_part_already_read_isnt_read_again(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "lane-20261102-120000.jsonl"
+            f.write_bytes(self.line({"e": "start", "t": 0.0}) + self.line({"e": "flag", "t": 1.0}))
+            self.assertEqual(self.x._read([f])["flags"], 1)
+            old = f.read_bytes()
+            f.write_bytes(old.replace(b'"flag"', b'"FLAG"') + self.line({"e": "flag", "t": 2.0}))   # same length up to here
+            self.assertEqual(self.x._read([f])["flags"], 2)            # the old flag still counts: its bytes weren't re-read
+
+    def test_a_line_cut_off_mid_write_counts_once_its_finished(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "lane-20261102-120000.jsonl"
+            whole = self.line({"e": "exit", "t": 5.0, "sym": "$A", "pnl_usd": 1.0, "pnl_pct": 2.0, "reason": "take-profit +15%"})
+            f.write_bytes(whole[:20])
+            self.assertEqual(self.x._read([f])["trades"], [])
+            f.write_bytes(whole)
+            self.assertEqual(len(self.x._read([f])["trades"]), 1)
+            self.assertEqual(len(self.x._read([f])["trades"]), 1)
+
+    def test_a_last_line_without_its_newline_counts_and_isnt_counted_twice(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "lane-20261102-120000.jsonl"
+            whole = self.line({"e": "flag", "t": 5.0})
+            f.write_bytes(whole[:-1])                                   # complete, its newline not written yet
+            self.assertEqual(self.x._read([f])["flags"], 1)
+            f.write_bytes(whole + self.line({"e": "mark", "t": 6.0}))
+            self.assertEqual(self.x._read([f])["flags"], 1)
+
+    def test_a_log_rewritten_shorter_is_read_again_from_the_start(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "lane-20261102-120000.jsonl"
+            f.write_bytes(self.line({"e": "flag", "t": 1.0}) * 3)
+            self.assertEqual(self.x._read([f])["flags"], 3)
+            f.write_bytes(self.line({"e": "flag", "t": 1.0}))
+            self.assertEqual(self.x._read([f])["flags"], 1)
+
+
 class TestSummary(unittest.TestCase):
     def test_runs_trades_and_checks(self):
         with tempfile.TemporaryDirectory() as d:

@@ -112,9 +112,9 @@ class Shell:
                 self._page(writer, EXPERIMENTS, EXP_CSP)
             elif path == "/api/bots":
                 self._json(writer, await self.bots_status())
-            elif path == "/api/experiments":
+            elif path == "/api/experiments":       # in a worker thread: the first read of the logs takes a while
                 from .experiments import summarize
-                self._json(writer, summarize(self.exp_dir))
+                self._json(writer, await asyncio.to_thread(summarize, self.exp_dir))
             elif path == "/api/chains":
                 from .experiments import chains
                 self._json(writer, chains(self.exp_dir.parent / "chains", self.exp_dir))

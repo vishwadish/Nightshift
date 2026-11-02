@@ -166,9 +166,9 @@ class Hub:
                 self._page(writer, CLASSIC, console=False)
             elif path == "/experiments":
                 self._page(writer, EXPERIMENTS, console=True)
-            elif path == "/api/experiments":
+            elif path == "/api/experiments":       # in a worker thread: this loop also trades
                 from .experiments import summarize
-                self._json(writer, 200, summarize(self.exp_dir))
+                self._json(writer, 200, await asyncio.to_thread(summarize, self.exp_dir))
             elif path == "/api/chains":
                 from .experiments import chains
                 self._json(writer, 200, chains(self.exp_dir.parent / "chains", self.exp_dir))

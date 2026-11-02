@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import re
 import statistics
+import threading
 import time
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -105,47 +106,95 @@ def rules_text(cfg: dict | None) -> str:
     return " · ".join(parts) + data
 
 
-def _read(files: list[Path], since: float | None = None) -> dict:
-    trades, opens = [], {}
-    flags = blocked = sessions = deaths = 0
-    reasons: Counter = Counter()
-    cfg, last_t, first_t = None, None, None
-    for f in files:
-        t0 = _session_start(f)
+# Every line the engine logs starts {"e":"<kind>","t":<seconds>, (Engine.emit): most are marks and ticks, which only
+# move the first and last times, so only the kinds below are parsed in full
+_HEAD = re.compile(rb'\{"e":"([a-z_]+)","t":(-?\d+(?:\.\d+)?)[,}]')
+_IN_FULL = {"start", "filter", "exit"}
+# one log's running totals, by (file, since). Logs only grow, so each call reads on from where the last one stopped:
+# reading all of them again (1 GB after three days) took 26 s at full CPU on every visit of /experiments, every 20 s
+# while the page was open, and the one console answered nothing else meanwhile (2 Nov)
+_parts: dict[tuple[Path, float | None], dict] = {}
+_parts_lock = threading.Lock()       # the consoles summarize in a worker thread: two requests at once share one read
+
+
+def _file_part(f: Path, since: float | None) -> dict | None:
+    try:
+        size = f.stat().st_size
+    except OSError:
+        return None
+    part = _parts.get((f, since))
+    if part is None or size < part["offset"]:          # new, or rewritten shorter: read it from the start
+        part = _parts[(f, since)] = {"offset": 0, "t0": _session_start(f), "trades": [], "flags": 0, "blocked": 0,
+                                     "reasons": Counter(), "sessions": 0, "deaths": 0, "cfg": None, "first_t": None,
+                                     "last_t": None}
+    if size == part["offset"]:
+        return part
+    try:
+        with open(f, "rb") as fh:
+            fh.seek(part["offset"])
+            chunk = fh.read(size - part["offset"])
+    except OSError:
+        return part
+    lines = chunk.split(b"\n")
+    tail = lines.pop()                                  # after the last newline: nothing, or a line still being written
+    used = len(chunk) - len(tail)
+    if tail:
         try:
-            lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
-        except OSError:
-            continue
-        for line in lines:
+            json.loads(tail)                            # complete, its newline not written yet: only the end can be
+            lines.append(tail)
+            used = len(chunk)
+        except ValueError:
+            pass                                        # cut off mid-line: the next call reads it whole
+    t0 = part["t0"]
+    for raw in lines:
+        m, e = _HEAD.match(raw), None
+        if m:
+            kind, rel = m[1].decode(), float(m[2])
+        if not m or kind in _IN_FULL:
             try:
-                e = json.loads(line)
+                e = json.loads(raw)
             except ValueError:
-                continue                          # a line still being written
-            kind, rel = e.get("e"), e.get("t")
-            when = t0 + rel if t0 is not None and isinstance(rel, (int, float)) else None
-            if since is not None and (when is None or when < since):
                 continue
-            if when is not None:
-                first_t = when if first_t is None else min(first_t, when)
-                last_t = when if last_t is None else max(last_t, when)
-            if kind == "start":
-                sessions += 1
-                cfg = e.get("config") or cfg
-            elif kind == "flag":
-                flags += 1
-            elif kind == "episode":                   # a reset_on_halt lane's life ended (its stop was hit)
-                deaths += 1
-            elif kind == "filter":
-                blocked += 1
-                reasons[e.get("reason", "")] += 1
-            elif kind == "enter":
-                opens[e.get("sym")] = when
-            elif kind == "exit":
-                trades.append({"t": when, "clock": e.get("clock"), "sym": e.get("sym"), "usd": e.get("pnl_usd", 0.0),
-                               "pct": e.get("pnl_pct", 0.0), "held": e.get("held_min"), "reason": e.get("reason", ""),
-                               "exit": exit_label(e.get("reason", ""))})
-    return {"trades": trades, "flags": flags, "blocked": blocked, "blocked_reasons": reasons.most_common(3),
-            "sessions": sessions, "deaths": deaths, "cfg": cfg, "first_t": first_t, "last_t": last_t}
+            if not isinstance(e, dict):
+                continue
+            kind, rel = e.get("e"), e.get("t")
+        when = t0 + rel if t0 is not None and isinstance(rel, (int, float)) else None
+        if since is not None and (when is None or when < since):
+            continue
+        if when is not None:
+            part["first_t"] = when if part["first_t"] is None else min(part["first_t"], when)
+            part["last_t"] = when if part["last_t"] is None else max(part["last_t"], when)
+        if kind == "start":
+            part["sessions"] += 1
+            part["cfg"] = e.get("config") or part["cfg"]
+        elif kind == "flag":
+            part["flags"] += 1
+        elif kind == "episode":                         # a reset_on_halt lane's life ended (its stop was hit)
+            part["deaths"] += 1
+        elif kind == "filter":
+            part["blocked"] += 1
+            part["reasons"][e.get("reason", "")] += 1
+        elif kind == "exit":
+            part["trades"].append({"t": when, "clock": e.get("clock"), "sym": e.get("sym"), "usd": e.get("pnl_usd", 0.0),
+                                   "pct": e.get("pnl_pct", 0.0), "held": e.get("held_min"), "reason": e.get("reason", ""),
+                                   "exit": exit_label(e.get("reason", ""))})
+    part["offset"] += used
+    return part
+
+
+def _read(files: list[Path], since: float | None = None) -> dict:
+    with _parts_lock:
+        parts = [p for p in (_file_part(f, since) for f in files) if p is not None]
+        reasons: Counter = Counter()
+        for p in parts:
+            reasons.update(p["reasons"])
+        firsts = [p["first_t"] for p in parts if p["first_t"] is not None]
+        lasts = [p["last_t"] for p in parts if p["last_t"] is not None]
+        cfgs = [p["cfg"] for p in parts if p["cfg"]]
+        return {"trades": [x for p in parts for x in p["trades"]], "flags": sum(p["flags"] for p in parts),
+                "blocked": sum(p["blocked"] for p in parts), "blocked_reasons": reasons.most_common(3),
+                "sessions": sum(p["sessions"] for p in parts), "deaths": sum(p["deaths"] for p in parts),
+                "cfg": cfgs[-1] if cfgs else None, "first_t": min(firsts, default=None), "last_t": max(lasts, default=None)}
 
 
 def summarize_run(files: list[Path], since: float | None = None) -> dict:
