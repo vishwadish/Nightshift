@@ -9,6 +9,7 @@
   python -m nightshift probe <mint>                 # check live API parsing for one token
   python -m nightshift calls result.json            # backtest a Telegram channel export's token calls
   python -m nightshift hindsight                    # what happened to every token the bot bought, skipped or blocked
+  python -m nightshift scorecard                    # every gated paper lane against its pre-registered gate, one page
   python -m nightshift shell                        # the one console: every bot behind one page (:8787)
   python -m nightshift coingecko                    # your CoinGecko plan and this month's calls
   python -m nightshift ledger                       # every real trade across all sessions (CSV + summary)
@@ -312,6 +313,9 @@ def main(argv=None) -> None:
     hs.add_argument("--hours", type=float, default=48.0, help="decisions from the last N hours (default 48)")
     hs.add_argument("--out", help="write the report here (default logs/hindsight-<time>.md)")
 
+    sc = sub.add_parser("scorecard", help="every gated paper lane against its pre-registered gate, one page")
+    sc.add_argument("--out", help="write the page here (default logs/scorecard.md)")
+
     cl = sub.add_parser("calls", help="backtest the token calls in a Telegram chat export (result.json)")
     cl.add_argument("export", help="Telegram Desktop: Export chat history, format JSON")
     cl.add_argument("--latency-min", type=float, default=1.0, help="minutes from the post to our buy (default 1)")
@@ -402,6 +406,14 @@ def main(argv=None) -> None:
         out.write_text(md, encoding="utf-8")
         print(md)
         print(f"{len(graded)} decisions graded · report {out}")
+    elif args.cmd == "scorecard":
+        from .scorecard import build
+        md = build(ROOT)
+        out = Path(args.out or ROOT / "logs" / "scorecard.md")
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(md, encoding="utf-8")
+        print(md)
+        print(f"page {out}")
     elif args.cmd == "ledger":
         from .ledger import read, summary, write_csv
         d = read(args.mode)
