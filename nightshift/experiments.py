@@ -107,7 +107,7 @@ def rules_text(cfg: dict | None) -> str:
 
 def _read(files: list[Path], since: float | None = None) -> dict:
     trades, opens = [], {}
-    flags = blocked = sessions = 0
+    flags = blocked = sessions = deaths = 0
     reasons: Counter = Counter()
     cfg, last_t, first_t = None, None, None
     for f in files:
@@ -133,6 +133,8 @@ def _read(files: list[Path], since: float | None = None) -> dict:
                 cfg = e.get("config") or cfg
             elif kind == "flag":
                 flags += 1
+            elif kind == "episode":                   # a reset_on_halt lane's life ended (its stop was hit)
+                deaths += 1
             elif kind == "filter":
                 blocked += 1
                 reasons[e.get("reason", "")] += 1
@@ -143,7 +145,7 @@ def _read(files: list[Path], since: float | None = None) -> dict:
                                "pct": e.get("pnl_pct", 0.0), "held": e.get("held_min"), "reason": e.get("reason", ""),
                                "exit": exit_label(e.get("reason", ""))})
     return {"trades": trades, "flags": flags, "blocked": blocked, "blocked_reasons": reasons.most_common(3),
-            "sessions": sessions, "cfg": cfg, "first_t": first_t, "last_t": last_t}
+            "sessions": sessions, "deaths": deaths, "cfg": cfg, "first_t": first_t, "last_t": last_t}
 
 
 def summarize_run(files: list[Path], since: float | None = None) -> dict:
@@ -164,7 +166,7 @@ def summarize_run(files: list[Path], since: float | None = None) -> dict:
         "best_pct": max((x["pct"] for x in tr), default=None), "worst_pct": min((x["pct"] for x in tr), default=None),
         "median_hold_min": statistics.median(x["held"] for x in tr if x["held"] is not None) if any(x["held"] is not None for x in tr) else None,
         "exits": Counter(x["exit"] for x in tr).most_common(), "flags": d["flags"], "blocked": d["blocked"],
-        "blocked_reasons": d["blocked_reasons"], "sessions": d["sessions"], "rules": rules_text(d["cfg"]),
+        "blocked_reasons": d["blocked_reasons"], "sessions": d["sessions"], "deaths": d["deaths"], "rules": rules_text(d["cfg"]),
         "since": d["first_t"], "last_seen": d["last_t"],
         "recent": [{k: x[k] for k in ("clock", "sym", "usd", "pct", "held", "reason")} for x in tr[-8:]][::-1],
         "pcts": [x["pct"] for x in tr][-40:],

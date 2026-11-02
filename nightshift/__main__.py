@@ -115,6 +115,9 @@ def _variants(args) -> list[tuple[str, str, list[str]]]:
         if r.get("profile"):                           # a lane running a whole profile (real_next: real money's)
             from .profile import profile_sets
             prof = profile_sets(ROOT / str(r["profile"]))
+            if any("reset_on_halt" in str(s) for s in r.get("set", [])):
+                raise SystemExit(f"--compare: {rid} runs the real-money profile, which must stop exactly as real "
+                                 "money would; risk.reset_on_halt is for the research lanes")
         out.append((rid, str(r.get("name") or rid), [f"live.state_dir={state}", *prof, *map(str, r.get("set", []))]))
     if not out or len({rid for rid, *_ in out}) != len(out):
         raise SystemExit("--compare needs [[run]] entries with unique ids")

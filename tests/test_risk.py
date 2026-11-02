@@ -134,6 +134,87 @@ class TestEngineRisk(unittest.TestCase):
             self.assertIsNotNone(eng.risk_block)
 
 
+class TestResetOnHalt(unittest.TestCase):
+    """Research lanes (risk.reset_on_halt): a stop loss ends a life, not the data (2 Nov). What's open is sold, the
+    life's totals are logged, and the lane starts again on a fresh bankroll. Real money never does this."""
+
+    def engine(self, tmp, reset, **risk):
+        from nightshift.engine import Engine
+        cfg = load_config(ROOT / "config/live.toml", {"exec": {"latency_ticks": 0, "confirm_polls": 0},
+                                                      "scanner": {"require_vol": False},
+                                                      "risk": {"reset_on_halt": reset, "kill_switch_dd_pct": 1, **risk}})
+        cfg.sizer.mode, cfg.sizer.fixed_pct, cfg.sizer.max_position_pct = "fixed_pct", 10, 10
+        eng = Engine(cfg, None, Logger(None))
+        eng.account = AccountRisk(Path(tmp) / "r.json", max_drawdown_pct=risk.get("max_drawdown_pct", 0.0))
+        eng.start(DAY)
+        return eng
+
+    def break_a_position(self, eng):
+        """Buy, then sit the open position on a loss big enough to trip the kill switch on the next step."""
+        asyncio.run(eng._consider(DAY, Flag(clean_snap(mint="M", price=1.0, t=DAY), ["spike"], "spike 3×", "spike 3×", 0.6, vol_pct=6.0)))
+        next(iter(eng.exec.positions.values())).stop_price = 0.0          # no exit of its own: the loss just sits
+        asyncio.run(eng.step(DAY + 15, [clean_snap(mint="M", price=0.5, t=DAY + 15)]))
+
+    def test_a_stop_starts_a_fresh_life_instead_of_parking_the_lane(self):
+        with tempfile.TemporaryDirectory() as d:
+            eng = self.engine(d, reset=True)
+            self.break_a_position(eng)
+            self.assertFalse(eng.halted)                                   # back to trading, not parked
+            self.assertEqual(eng.episode, 2)
+            self.assertEqual(eng.exec.positions, {})                       # what was open was sold into the dead life
+            ep = [e for e in eng.log.events if e["e"] == "episode"][-1]
+            self.assertEqual((ep["n"], ep["trades"]), (1, 1))
+            self.assertLess(ep["pnl"], 0)
+            self.assertEqual(eng.equity.start, eng.cfg.run.start_balance)  # a fresh $100 bankroll, no memory
+            self.assertEqual(eng.equity.closed, eng.cfg.run.start_balance)
+            self.assertEqual(eng.account.state["day_start"], eng.cfg.run.start_balance)
+
+    def test_without_the_flag_a_stop_parks_the_lane_as_before(self):
+        with tempfile.TemporaryDirectory() as d:
+            eng = self.engine(d, reset=False)
+            self.break_a_position(eng)
+            self.assertTrue(eng.halted)
+            self.assertEqual(eng.episode, 1)
+            self.assertFalse([e for e in eng.log.events if e["e"] == "episode"])
+
+    def test_the_drawdown_lock_also_ends_a_life(self):
+        with tempfile.TemporaryDirectory() as d:
+            eng = self.engine(d, reset=True, kill_switch_dd_pct=90, max_drawdown_pct=10)   # draw down before the kill switch
+            eng.account.update(eng.equity.start * 1.5, DAY - 60)          # a high-water mark well above now
+            asyncio.run(eng.step(DAY, [clean_snap(price=1.0, t=DAY)]))
+            self.assertFalse(eng.halted)
+            self.assertEqual(eng.episode, 2)
+            self.assertNotIn("locked", eng.account.state)                 # the lock was cleared for the new life
+            self.assertEqual(eng.account.state["high_water"], eng.cfg.run.start_balance)
+
+    def test_real_money_refuses_the_flag(self):
+        import argparse
+        from nightshift import __main__ as cli
+        from nightshift.profile import check_real
+        cfg = cli._cfg(argparse.Namespace(cmd="run", trade="real", set=["risk.reset_on_halt=true"], config=None, feed=None,
+                                          seed=None, speed=None, hours=None, balance=None, chain=None))
+        self.assertTrue(any("reset_on_halt" in b for b in check_real(cfg, 76.0)))
+
+    def test_a_profile_lane_may_not_carry_the_flag(self):
+        import argparse
+        import re
+        import tomllib
+        from nightshift.__main__ import _variants
+        doc = tomllib.loads((ROOT / "config/compare.toml").read_text())
+        profile_lanes = [r["id"] for r in doc["run"] if r.get("profile")]
+        self.assertIn("real_next", profile_lanes)                          # the gate lanes stay exactly real money
+        for r in doc["run"]:                                               # no profile lane carries the flag
+            if r.get("profile"):
+                self.assertFalse(any("reset_on_halt" in str(s) for s in r.get("set", [])), r["id"])
+        # and the parser rejects it outright
+        bad = ROOT / "tests" / "fixtures" / "nonexist.toml"
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "c.toml"
+            p.write_text('[[run]]\nid = "x"\nprofile = "config/real_profile.toml"\nset = ["risk.reset_on_halt=true"]\n')
+            with self.assertRaises(SystemExit):
+                _variants(argparse.Namespace(compare=str(p), chain=None))
+
+
 if __name__ == "__main__":
     unittest.main()
 

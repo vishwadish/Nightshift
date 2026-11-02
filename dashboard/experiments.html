@@ -216,6 +216,7 @@ code.cmd { display: inline-block; font: 12.5px var(--mono); background: var(--pa
       ["Typical hold", (r) => r.median_hold_min == null ? "–" : `${Math.round(r.median_hold_min)} min`],
       ["Signals seen", (r) => r.flags], ["Blocked as unsafe", (r) => r.blocked],
       ["Worst day", (r) => money(r.worst_day_usd)], ["Running since", (r) => esc(hm(r.since))], ["Sessions", (r) => r.sessions],
+      ["Stops hit (lives)", (r) => r.deaths ? `<span class="bad">${r.deaths}</span>` : r.deaths ?? "–"],
     ];
     $("table").innerHTML = `<table class="tbl"><thead><tr><th><span class="sr">Measure</span></th>${d.runs.map((r) => `<th class="r">${esc(r.title)}</th>`).join("")}</tr></thead><tbody>` +
       rows.map(([label, f]) => `<tr><td>${label}</td>${d.runs.map((r) => `<td class="r mono">${f(r)}</td>`).join("")}</tr>`).join("") + `</tbody></table>`;

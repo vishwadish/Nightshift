@@ -88,7 +88,8 @@ class TestCompareFile(unittest.TestCase):
         from nightshift.__main__ import _variants
         v = _variants(argparse.Namespace(compare=str(ROOT / "config/compare.toml")))
         self.assertEqual([x[0] for x in v][:4], ["main", "fast_steps", "fast_tp15", "router"])
-        self.assertEqual(v[0][2], ["live.state_dir=state-main"])              # the baseline is live.toml as it is
+        self.assertEqual(v[0][2], ["live.state_dir=state-main", "risk.reset_on_halt=true"])   # the baseline is live.toml
+                                                                              # plus the research lanes' lives setting
         self.assertEqual(v[1][1], "Fast + sell in steps")
         self.assertIn("live.state_dir=state-fast_steps", v[1][2])
         self.assertIn("exec.ladder=[[50,0.33],[95,0.5]]", v[1][2])
@@ -445,6 +446,16 @@ class TestCarriedMemory(unittest.TestCase):
             c = self.session(d, self.START + 1200, self.STREAK)
             self.assertEqual(c.eng.equity.loss_streak, 6)
             self.assertEqual(c.eng.equity.earlier, [1.0] + [-1.0] * 6)   # back to the last win, and no further
+
+    def test_a_new_life_reads_nothing_from_before_its_last_death(self):
+        with tempfile.TemporaryDirectory() as d:
+            log = Path(d) / "a-20261030-120000.jsonl"
+            (Path(d) / "a-20261030-090000.jsonl").write_text(          # an old life: three losses, then it died
+                '{"e":"exit","t":1,"pnl_usd":-1.0}\n{"e":"exit","t":2,"pnl_usd":-1.0}\n{"e":"exit","t":3,"pnl_usd":-1.0}\n'
+                '{"e":"episode","t":4,"n":1,"reason":"kill switch"}\n{"e":"exit","t":5,"pnl_usd":0.5}\n')
+            log.write_text("")
+            trades, _ = _last_trades(log, 10)
+            self.assertEqual(trades, [0.5])                             # only the one trade of the new life, not the dead one's
 
     def test_a_lane_with_no_pause_rules_reads_nothing(self):
         with tempfile.TemporaryDirectory() as d:

@@ -118,3 +118,10 @@ class AccountRisk:
         if equity is not None:
             self.state["high_water"] = round(equity, 4)
         self.save(force=True)
+
+    def new_life(self, balance: float, t: float) -> None:
+        """A reset_on_halt lane starting its next life (paper research only): every limit measures from the fresh
+        bankroll. `traded` stays: a respawn doesn't earn a second trade in today's tokens."""
+        self.state.pop("locked", None)
+        self.state.update(day=self._today(t), day_start=round(balance, 4), high_water=round(balance, 4), last=round(balance, 4))
+        self.save(force=True)

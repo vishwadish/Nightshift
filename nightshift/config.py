@@ -144,6 +144,11 @@ class RiskCfg:
                                         # of today's start: a ceiling on a good day, never a target
     mark_haircut_pct: float = 0.0       # open positions count at this much under the pool model's sale value, for
                                         # the kill switch and the account limits (the model can be stale or kind)
+    reset_on_halt: bool = False         # paper research lanes only (2 Nov): the kill switch or drawdown lock ends a
+                                        # "life" instead of parking the lane for days collecting no data: what's open
+                                        # is sold, the life's totals are logged (an `episode` event), and the lane
+                                        # starts again on a fresh bankroll. Deaths count in the report, so a strategy
+                                        # can't look good by respawning. Refused on real money and the profile lanes
     # rolling pause, fixed before any result (29 Oct): when the last rolling_trades closed trades together lost more
     # than rolling_loss_pct of equity, no new entries for rolling_pause_min. 0 = off. Different from loss_streak
     # (N losses in a row): a few big losses mixed with small wins still trip it

@@ -52,6 +52,8 @@ def check_real(cfg, equity_usd: float | None = None) -> list[str]:
                    f"{MIN_MARK_HAIRCUT_PCT:g}% under the pool model's value")
     if not r.one_trade_per_token_day:
         bad.append("risk.one_trade_per_token_day is off")
+    if r.reset_on_halt:
+        bad.append("risk.reset_on_halt is on: real money stays stopped after a stop loss, it never respawns its bankroll")
     if not rug.fail_on_unknown:
         bad.append("rug.fail_on_unknown is off: missing safety data must block a trade")
     if cfg.exec.max_concurrent > MAX_POSITIONS:

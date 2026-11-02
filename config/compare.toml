@@ -8,9 +8,15 @@
 
 # config/live.toml as it is: chosen 28 Oct from 3,000 combinations, using only settings that helped on both the
 # overnight and the day tapes (spike 2x, all out at +15%, 45-min limit, no volume-fade or flat exits).
+# risk.reset_on_halt (2 Nov), research lanes only: before it, a lane that hit its kill switch sat halted for days
+# collecting no data (fast_steps closed 29 trades in 3 days against main's 87), and a bled-down bankroll bets smaller
+# than the rules under test. Now a stop ends a "life": what's open is sold, the life's totals are logged (`episode`),
+# and the lane starts again at $100 with no memory. The deaths count on /experiments, so a strategy can't look good by
+# respawning. The profile lanes below must NOT have it: they stop exactly as real money would.
 [[run]]
 id = "main"
 name = "Live rules (28 Oct)"
+set = ["risk.reset_on_halt=true"]
 
 # 28 Oct evening (tools/research/wild3.py, logs/research/): every spike bought at the first flag, whatever the rules
 # said, made +0.5%/trade selling in steps but -2.7% with the +15% target, carried by 9 runners (+90% to +410%). The
@@ -25,14 +31,14 @@ name = "Fast + sell in steps"
 set = ["scanner.require_vol=false", "rug.max_insider_pct=12", "exec.stop_mode=fixed", "exec.stop_pct=30",
        "exec.stop_max_pct=30", "exec.take_profit_pct=0", "exec.take_profit_r=99", "exec.ladder=[[50,0.33],[95,0.5]]",
        "exec.trail_after_r=1.67", "exec.trail_pct=30", "exec.trail_vol_mult=0", "exec.time_stop_min=240",
-       "exec.max_concurrent=5", "sizer.mode=fixed_pct", "sizer.fixed_pct=10", "sizer.max_position_pct=10"]
+       "exec.max_concurrent=5", "sizer.mode=fixed_pct", "sizer.fixed_pct=10", "sizer.max_position_pct=10", "risk.reset_on_halt=true"]
 
 [[run]]
 id = "fast_tp15"
 name = "Fast + sell at +15%"
 set = ["scanner.require_vol=false", "scanner.max_entry_vol_pct=0", "scanner.max_run_up_pct=10", "rug.max_insider_pct=12",
        "exec.stop_mode=fixed", "exec.stop_pct=30", "exec.stop_max_pct=30", "exec.trail_pct=30", "exec.trail_vol_mult=0",
-       "exec.max_concurrent=5", "sizer.mode=fixed_pct", "sizer.fixed_pct=10", "sizer.max_position_pct=10"]
+       "exec.max_concurrent=5", "sizer.mode=fixed_pct", "sizer.fixed_pct=10", "sizer.max_position_pct=10", "risk.reset_on_halt=true"]
 
 # One wallet, the rules picked per token (config/playbooks.toml): pools under $133k get the fast entry and selling in
 # steps (fast_steps' rules), bigger ones the fast entry and the +15% target (fast_tp15's). 10 slots in all (wild up to
@@ -41,7 +47,7 @@ set = ["scanner.require_vol=false", "scanner.max_entry_vol_pct=0", "scanner.max_
 [[run]]
 id = "router"
 name = "One wallet, rules per token"
-set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100"]
+set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "risk.reset_on_halt=true"]
 
 # The same one-wallet rules, but the watched tokens' price, volume and buys/sells come from Jupiter (15 s fresh)
 # instead of DexScreener (35 s): on 29 Oct Jupiter showed 126 of 131 moves of 1%+ first, by a median of 30 s. Liquidity
@@ -50,7 +56,7 @@ set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.ma
 [[run]]
 id = "router_jup"
 name = "One wallet, Jupiter data"
-set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "run.prices=jupiter"]
+set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "run.prices=jupiter", "risk.reset_on_halt=true"]
 
 # Insider Calls (@inside_calls), its 60 most recent calls with price history, after 2% costs and +30% / -15% / 60 min:
 # +5.3% a trade buying 1 min after the post, +2.0% at 3 min, +2.3% at 5 min (the older half did much better than the
@@ -62,7 +68,7 @@ id = "calls"
 name = "Insider Calls (buy if safe)"
 set = ["telegram.mode=buy", 'telegram.buy_from=["inside_calls"]', "scanner.min_vol_spike=1000", "scanner.require_vol=false",
        "exec.take_profit_pct=30", "exec.tp1_r=0", "exec.trail_after_r=99", "exec.time_stop_min=60",
-       "exec.volume_fade_exit=0", "exec.flat_time_stop_min=0"]
+       "exec.volume_fade_exit=0", "exec.flat_time_stop_min=0", "risk.reset_on_halt=true"]
 
 # Launch checks (29 Oct, the user's go-ahead to test them on paper first): the router rules plus a look at each
 # flagged token's first 5 blocks (Helius). Bundles: wallets that bought in a block of 4+ buys; the creator's own
@@ -73,13 +79,13 @@ set = ["telegram.mode=buy", 'telegram.buy_from=["inside_calls"]', "scanner.min_v
 id = "router_launch"
 name = "One wallet + launch checks"
 set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100",
-       "rug.max_launch_bundle_pct=20", "rug.max_launch_dev_pct=10"]
+       "rug.max_launch_bundle_pct=20", "rug.max_launch_dev_pct=10", "risk.reset_on_halt=true"]
 
 [[run]]
 id = "router_snipers"
 name = "One wallet + launch + sniper checks"
 set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100",
-       "rug.max_launch_bundle_pct=20", "rug.max_launch_dev_pct=10", "rug.max_launch_sniper_pct=10"]
+       "rug.max_launch_bundle_pct=20", "rug.max_launch_dev_pct=10", "rug.max_launch_sniper_pct=10", "risk.reset_on_halt=true"]
 
 # Trading hours (29 Oct, the user asked whether running only overnight pays; tools/research/overnight.py): on 30 days
 # of candles, overnight (21:00-07:00 Eastern) beat the day for the wild rules (+0.27% against -1.84% a trade) and made
@@ -87,12 +93,12 @@ set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.ma
 [[run]]
 id = "night_only"
 name = "Rules per token, 9 pm - 7 am only"
-set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "risk.entry_hours=21-7"]
+set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "risk.entry_hours=21-7", "risk.reset_on_halt=true"]
 
 [[run]]
 id = "night_wild"
 name = "Small pools only, 9 pm - 7 am"
-set = ["run.playbooks=config/playbooks_night.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100"]
+set = ["run.playbooks=config/playbooks_night.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "risk.reset_on_halt=true"]
 
 # The real-money profile, exactly (config/real_profile.toml: what `run --trade real` runs). Real money waits for this
 # lane to pass the gate in GOING_LIVE.md. Its count starts at 29 Oct 20:00, when it became the profile itself.

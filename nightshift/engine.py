@@ -105,6 +105,8 @@ class Engine:
         self.cooldown: dict[str, float] = {}
         self.entry_times: deque[float] = deque()
         self.halted = False
+        self.episode = 1                     # which "life" a reset_on_halt lane is on (risk.reset_on_halt)
+        self._died: str | None = None        # why this life just ended; step() starts the next one
         self.paused_until = 0.0
         self.t0 = 0.0
         self.clock = clock or (lambda t: datetime.fromtimestamp(t).strftime("%H:%M:%S"))
@@ -171,21 +173,51 @@ class Engine:
         floor = self.equity.start * (1 - r.kill_switch_dd_pct / 100)
         if eq < floor and not self.halted:
             self.halt(t, f"kill switch: equity ${eq:.2f} counting open positions at what they'd sell for is below "
-                         f"${floor:.2f} (-{r.kill_switch_dd_pct:g}%)")
+                         f"${floor:.2f} (-{r.kill_switch_dd_pct:g}%)", dead=True)
         if self.account is None:
             return
         why = self.account.update(eq, t)
-        if why and not self.risk_block:
+        if why and self.account.state.get("locked") and r.reset_on_halt and self.cfg.run.trade != "real":
+            self.halt(t, why, dead=True)    # the drawdown lock would wait for a hand reset: these lanes die instead
+        elif why and not self.risk_block:
             self.risk_block = why
             self.emit("halt", t, reason=why, account=True)
         elif not why and self.risk_block:
             self.risk_block = None
             self.emit("resume", t, reason="a new day: the daily limits start again", account=True)
 
-    def halt(self, t: float, reason: str) -> None:
+    def halt(self, t: float, reason: str, dead: bool = False) -> None:
+        """dead: a stop-loss death (kill switch or drawdown lock). A reset_on_halt lane turns it into a new life;
+        an infrastructure halt (failed swaps, a FLATTEN file) never respawns anything."""
         if not self.halted:
             self.halted = True
+            if dead and self.cfg.risk.reset_on_halt and self.cfg.run.trade != "real":
+                self._died = reason          # step() ends this life and starts the next
             self.emit("halt", t, reason=reason)
+
+    async def _episode_over(self, t: float, by_mint: dict) -> None:
+        """risk.reset_on_halt: a stop ends a life, not the data (2 Nov: halted research lanes sat for days collecting
+        nothing, and a bled-down bankroll bets smaller than the rules under test). Sell what's open into the dying
+        life, write its record, start the next one on a fresh bankroll with no memory. The deaths count in the
+        report, so a strategy can't look good by respawning. Real money never comes through here: it stays stopped
+        until a person looks."""
+        why = self._died
+        for x in await self.exec.aclose_all(by_mint, t, f"life over: {why}"):
+            self._on_exit(x)
+        self._died = None                    # after the flatten: its exits re-trip the kill switch, which halt() ignores while halted
+        eq = self.equity
+        self.emit("episode", t, n=self.episode, reason=why, trades=eq.trades, wins=eq.wins,
+                  pnl=round(eq.closed - eq.start, 2), max_dd_pct=round(eq.max_dd_pct, 2), balance=round(eq.closed, 2))
+        self.episode += 1
+        fresh = self.cfg.run.start_balance
+        self.equity = Equity(fresh)
+        self.halted = False
+        self.paused_until = 0.0
+        self.pending_entries, self.pending_exits = [], []
+        self.armed, self.missing = {}, {}
+        if self.account is not None:
+            self.account.new_life(fresh, t)
+        self.emit("equity", t, balance=round(fresh, 2), wins=0, losses=0, trades=0)   # what a restart carries on from
 
     def _skip(self, t: float, f: Flag, reason: str, cooldown_min: float = 0) -> None:
         self.skipped += 1
@@ -253,6 +285,8 @@ class Engine:
         if why:
             self.halt(t, why)
         self._risk_check(t)
+        if self._died is not None:
+            await self._episode_over(t, by_mint)
         self._update_breadth(t, snaps)
         await self._confirm_armed(t, by_mint)
         if self.picks is not None:
@@ -683,7 +717,7 @@ class Engine:
         floor = self.equity.start * (1 - r.kill_switch_dd_pct / 100)
         if self.equity.closed < floor:
             self.halt(x.t, f"kill switch: equity ${self.equity.closed:.2f} below ${floor:.2f} "
-                           f"(-{r.kill_switch_dd_pct:g}%), no new entries tonight")
+                           f"(-{r.kill_switch_dd_pct:g}%), no new entries tonight", dead=True)
 
     async def finish(self, t: float, snaps, reason: str, flatten: bool = True) -> dict:
         by_mint = {s.mint: s for s in snaps}
@@ -821,17 +855,19 @@ def _pause_end(e: dict) -> float | None:
 def _last_trades(log: Path, keep: int) -> tuple[list[float], float]:
     """This lane's closed trades, oldest first, back through the last `keep` and its last win (so a losing streak comes back in
     full), and when the last pause it logged ends, from its own logs. A session logs any pause it carried on with, so reading
-    back only that far still finds a pause that's running. A log it needs but can't read stops the start: never a clean slate.
-    Logged profits are rounded to the cent, so a trade that made under half a cent reads as no win: a pause can only fire sooner."""
+    back only that far still finds a pause that's running. An `episode` event is a hard boundary: a reset_on_halt lane's new
+    life starts with no memory, so nothing before its last death is read. A log it needs but can't read stops the start: never
+    a clean slate. Logged profits are rounded to the cent, so a trade that made under half a cent reads as no win: a pause can
+    only fire sooner."""
     name = log.name.rsplit("-", 2)[0]
     trades, until = [], 0.0
     for path in sorted(log.parent.glob(f"{name}-*.jsonl"), reverse=True):
         if path == log:
             continue
-        t0, here = _session_start(path), []
+        t0, here, file_until, died = _session_start(path), [], 0.0, False
         with open(path, encoding="utf-8", errors="replace") as fh:
             for line in fh:
-                if '"exit"' in line or '"pause"' in line:
+                if '"exit"' in line or '"pause"' in line or '"episode"' in line:
                     try:
                         e = json.loads(line)
                     except ValueError:
@@ -839,9 +875,12 @@ def _last_trades(log: Path, keep: int) -> tuple[list[float], float]:
                     if e.get("e") == "exit" and e.get("pnl_usd") is not None:
                         here.append(e["pnl_usd"])
                     elif e.get("e") == "pause" and t0 is not None and (end := _pause_end(e)) is not None:
-                        until = max(until, t0 + end)
+                        file_until = max(file_until, t0 + end)
+                    elif e.get("e") == "episode":
+                        here, file_until, died = [], 0.0, True
+        until = max(until, file_until)
         trades = here + trades
-        if len(trades) >= keep and max(trades) > 0:
+        if died or (len(trades) >= keep and max(trades, default=0) > 0):
             break
     first = max(len(trades) - keep, 0)
     while first > 0 and max(trades[first:]) <= 0:

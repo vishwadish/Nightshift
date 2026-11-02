@@ -525,7 +525,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
       trades: 0, wins: 0, losses: 0, pnls: [], fees: 0, positions: new Map(), closed: [], log: [],
       counts: { flag: 0, filter: 0, pass: 0, size: 0, arm: 0, confirm: 0, enter: 0, exit: 0, skip: 0 },
       filterR: new Map(), skipR: new Map(), lastTick: null, tickGaps: [], ticks: 0, health: null, wakes: 0, timeouts: 0,
-      regime: null, walletInfo: null, halted: null, userStop: false, paused: null, line: 0, morning: null,
+      regime: null, walletInfo: null, halted: null, userStop: false, paused: null, line: 0, morning: null, lives: 1,
       agents: { scan: "warming up", rug: "–", size: "–", exec: "flat", log: "line #0", eq: "–" }, armed: new Set(),
       entryTimes: [], lastControl: null, mtm: [], picks: new Map(), market: null, feesById: {}, slips: [], mints: new Map(), tg: [],
     };
@@ -534,7 +534,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
 
   const SIGNAL = new Set(["flag", "arm", "confirm", "size", "pass", "pick"]);
   const TRADE = new Set(["enter", "scale", "exit"]);
-  const SYSTEM = new Set(["halt", "pause", "resume", "regime", "wake", "feed", "control", "send", "restore", "start", "morning"]);
+  const SYSTEM = new Set(["halt", "pause", "resume", "regime", "wake", "feed", "control", "send", "restore", "start", "morning", "episode"]);
 
   function recentClock(clock) {
     const m = /^(\d\d):(\d\d):(\d\d)$/.exec(clock || "");
@@ -622,6 +622,9 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
       case "halt":
         if ((ev.reason || "").startsWith("entries stopped")) S.userStop = true; else S.halted = ev.reason;
         break;
+      case "episode":                                              // a research lane's life ended (risk.reset_on_halt)
+        S.lives = (ev.n || 1) + 1; S.halted = null; S.paused = null;
+        break;
       case "resume": S.userStop = false; break;
       case "pause": S.paused = ev; break;
       case "regime": S.regime = ev; break;
@@ -690,7 +693,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
     $("realbar").textContent = `REAL MONEY · wallet ${short(S.wallet)} · every trade below is a real on-chain swap`;
     const sep = document.body.classList.contains("embed") ? "" : "· ";       // embedded: no name before it
     $("sess").textContent = runName() ? sep + runName() : S.name ? sep + S.name : "";
-    let txt = "running", dot = "ok";
+    let txt = S.lives > 1 ? `running · life ${S.lives} (${S.lives - 1} stop${S.lives > 2 ? "s" : ""} hit)` : "running", dot = "ok";
     if (!S.start) { txt = "waiting for data"; dot = ""; }
     if (S.regime && S.regime.risk_on === false) { txt = "market risk-off · no new buys"; dot = "warn"; }
     if (S.paused && S.lastTick && S.lastTick.t < (S.paused.until ?? S.paused.t + (S.cfg.risk?.loss_streak_pause_min || 60) * 60)) { txt = "cooling off after a losing streak"; dot = "warn"; }
@@ -955,6 +958,7 @@ dialog .row { display: flex; gap: 8px; justify-content: flex-end; }
       if (e.e === "wallet") text = e.error ? e.error : `${e.sol} SOL · ${money(e.tradable_usd)} ${e.base} tradable`;
       if (e.e === "health") text = e.reason || `watching ${e.watch} · errors ${JSON.stringify(e.errors || {})}`;
       if (e.e === "morning") text = `${money(e.stats?.start)} → ${money(e.stats?.end)} · ${e.stats?.trades} trades`;
+      if (e.e === "episode") text = `life ${e.n} over: ${money(e.pnl, true)} in ${e.trades} trades · ${e.reason}`;
       if (e.e === "flag") text = `${e.reason}${e.vol ? ` · σ ${e.vol}%/10m` : ""} · liq $${Math.round((e.liq || 0) / 1000)}k${e.organic != null ? ` · organic ${e.organic}` : ""}`;
       if (e.e === "pick") text = `${PICK_LABEL[e.status] || e.status}: ${e.reason}`;
       if (e.e === "tg") text = `@${e.channel}: ${e.text}${e.cas?.length ? ` · ${e.cas.length} token${e.cas.length > 1 ? "s" : ""} → Your picks` : ""}`;
