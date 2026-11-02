@@ -337,9 +337,9 @@ class Hub:
         backlog = [json.dumps(e, separators=(",", ":")) for e in run.logger.events]
         run.queues.add(q)
         try:
-            for i in range(0, len(backlog), 500):      # backlog in one batched message per 500 events
+            for i in range(0, len(backlog), 500):      # batched per 500 events, draining between batches: a long
                 writer.write(f"event: batch\ndata: [{','.join(backlog[i:i + 500])}]\n\n".encode())
-            await writer.drain()
+                await writer.drain()                   # backlog must never hold up every other request (2 Nov)
             while True:
                 try:
                     data = await asyncio.wait_for(q.get(), timeout=15)

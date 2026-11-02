@@ -11,13 +11,18 @@ from pathlib import Path
 from typing import Callable
 
 
+TELEMETRY = ("tick", "mark", "market")     # repeated readings, not decisions: the only events memory lets go of
+
+
 class Logger:
     name = "logger"
 
-    def __init__(self, path: str | Path | None = None):
+    def __init__(self, path: str | Path | None = None, keep_telemetry: int = 20_000):
         self.line = 0
         self.events: list[dict] = []
         self.subscribers: list[Callable[[dict], None]] = []
+        self.keep_telemetry = keep_telemetry   # decisions are kept forever; marks once a second are not (after three
+        self._telemetry = 0                    # days one rule set held 150 MB, and every console open replayed it all)
         self._fh = None
         self.path = Path(path) if path else None
         self._flushed = time.monotonic()
@@ -26,9 +31,13 @@ class Logger:
             self._fh = open(path, "w", encoding="utf-8")
 
     def write(self, event: dict) -> dict:
-        if event.get("e") not in ("tick", "mark", "market"):   # telemetry, not decisions
+        if event.get("e") not in TELEMETRY:
             self.line += 1
             event["line"] = self.line
+        else:
+            self._telemetry += 1
+            if self._telemetry > 2 * self.keep_telemetry:
+                self._compact()
         self.events.append(event)
         if self._fh:
             self._fh.write(json.dumps(event, separators=(",", ":")) + "\n")
@@ -40,6 +49,19 @@ class Logger:
         for fn in self.subscribers:
             fn(event)
         return event
+
+    def _compact(self) -> None:
+        """Every decision, and only the newest keep_telemetry readings, in their order. The file on disk keeps it all."""
+        kept, n = [], 0
+        for e in reversed(self.events):
+            if e.get("e") in TELEMETRY:
+                n += 1
+                if n > self.keep_telemetry:
+                    continue
+            kept.append(e)
+        kept.reverse()
+        self.events = kept
+        self._telemetry = min(n, self.keep_telemetry)
 
     def close(self) -> None:
         if self._fh:

@@ -213,6 +213,37 @@ class TestLiveParsers(unittest.TestCase):
         self.assertFalse(RugChecker(RugCfg()).evaluate(snap(**f)).passed)
 
 
+class TestLoggerMemory(unittest.TestCase):
+    """Memory holds every decision but lets old telemetry go: after three days one rule set held 150 MB of marks,
+    and every console open replayed all of it, stalling every other request for seconds (2 Nov)."""
+
+    def test_old_telemetry_is_let_go_but_every_decision_is_kept(self):
+        lg = Logger(None, keep_telemetry=100)
+        lg.write({"e": "start", "balance": 100})
+        for i in range(500):
+            lg.write({"e": "mark", "i": i})
+            if i % 50 == 0:
+                lg.write({"e": "enter", "id": i, "reason": "x"})
+        lg.write({"e": "exit", "id": 0, "reason": "y"})
+        marks = [e for e in lg.events if e["e"] == "mark"]
+        self.assertLessEqual(len(marks), 200)                     # never more than twice the cap
+        self.assertEqual(marks[-1]["i"], 499)                     # the newest readings stay
+        self.assertEqual([e["e"] for e in lg.events if e["e"] != "mark"],
+                         ["start"] + ["enter"] * 10 + ["exit"])   # every decision, in their order
+        lines = [e["line"] for e in lg.events if "line" in e]
+        self.assertEqual(lines, sorted(lines))
+
+    def test_the_file_on_disk_keeps_what_memory_lets_go(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "night.jsonl"
+            lg = Logger(p, keep_telemetry=10)
+            for i in range(100):
+                lg.write({"e": "mark", "i": i})
+            lg.close()
+            self.assertEqual(len(p.read_text().strip().splitlines()), 100)
+            self.assertLess(len(lg.events), 30)
+
+
 class TestEngine(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
