@@ -207,6 +207,13 @@ start of the count and the fix it lifted early on one day in each of three lanes
 trades stay in the logs as they are. The historical simulator (`nightshift/research/walkforward.py`) checks the limit on
 closed equity without the hold; it's left as it is, so the historical results don't change.
 
+**Two drawdown locks were reset by hand (7 Nov, 11:43).** `exp_confirm` locked at 04:20 on 4 Nov ($87.17 against a high of
+$102.61) and `exp_nolaunch` at 10:35 the same day ($87.71 against $103.58), and both had been parked since. Their
+pre-registrations don't say what the lock means for a paper experiment, and a parked lane collects nothing, so at the user's
+request both were unlocked with the same `reset_lock` that `risk --reset` uses, while the bot was stopped. Their high-water
+marks start again from their balances ($87.73 and $87.59). The locks stay in their logs, and the review should count them:
+real money would have stopped there until someone looked.
+
 **2. Tiny real.** `tools/real.sh`, at the profile's sizes, for at least 2 weeks and 50 trades, with the same tests.
 
 **3. Only then** raise size, one step at a time, each step after another 50 trades that pass. A size change is an
