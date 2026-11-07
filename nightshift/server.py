@@ -102,6 +102,8 @@ class ServedRun:
             s["stopped"] = False
             if e.get("account"):                  # the daily loss limit lifted at a new day
                 s["halted"] = None
+        elif kind == "episode":                   # risk.reset_on_halt: the stop ended a life, the lane carries on
+            s["halted"] = None
 
     def public(self) -> dict:
         s = self.summary

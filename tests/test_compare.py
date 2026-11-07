@@ -164,6 +164,17 @@ class TestServerRuns(unittest.TestCase):
         run.track({"e": "equity", "balance": 77.05})
         self.assertEqual((run.public()["start"], run.public()["pnl"]), (76.05, 1.0))
 
+    def test_a_lane_that_respawned_isnt_listed_as_halted(self):
+        """7 Nov: 8 research lanes were trading on new lives while the lane bar and the one console said "halted"."""
+        run = ServedRun("a", "A", Logger(None))
+        run.track({"e": "start", "balance": 100.0, "mode": "dry-run"})
+        run.track({"e": "tick", "clock": "10:00:00"})
+        run.track({"e": "halt", "reason": "kill switch: equity $87.57 below $88.00 (-12%)"})
+        self.assertEqual(run.public()["status"], "halted")
+        run.track({"e": "episode", "n": 1, "reason": "kill switch", "trades": 20, "wins": 8, "pnl": -12.4, "balance": 87.57})
+        run.track({"e": "equity", "balance": 100.0})
+        self.assertEqual((run.public()["status"], run.public()["equity"]), ("running", 100.0))
+
 
 class TestCarriedBalance(unittest.TestCase):
     """A paper lane's closed balance carries on through a restart, in step with its daily and drawdown records."""
