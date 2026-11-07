@@ -198,6 +198,15 @@ trades had lost $1.34 against a limit of $2.95. They had cost older lanes some. 
 and no restarts, `main`, `fast_steps`, `fast_tp15`, `router` and `router_jup` missed about 11 pauses between them, with about 30
 buys inside those pauses. A replay can't say what they'd have bought instead, and those results stay as they are.
 
+**The 5% daily limit now holds until tomorrow (7 Nov).** It used to be worked out again from marked equity at every check,
+so it lifted as soon as the open positions recovered, and the bot then logged "a new day" on the same day. Now the risk record
+saves the day it tripped, and it holds until midnight, through a restart too, as this page and the README have always
+described it. No threshold changes and neither does `config/real_profile.toml`, so the gate's count carries on. Between the
+start of the count and the fix it lifted early on one day in each of three lanes (`tools/research/early_resumes.py`):
+`exp_nolaunch` bought 3 coins that way on 2 Nov (−$0.37), `exp_regime` 2 on 4 Nov (−$1.02), and `real_next` none. Those
+trades stay in the logs as they are. The historical simulator (`nightshift/research/walkforward.py`) checks the limit on
+closed equity without the hold; it's left as it is, so the historical results don't change.
+
 **2. Tiny real.** `tools/real.sh`, at the profile's sizes, for at least 2 weeks and 50 trades, with the same tests.
 
 **3. Only then** raise size, one step at a time, each step after another 50 trades that pass. A size change is an

@@ -4,6 +4,8 @@ handed out a fresh -12%).
 One small JSON file per wallet (real / dry run: state/risk-<mode>-<address>.json) or per paper lane (its state folder):
   day_start   marked equity when this local day began: risk.daily_loss_pct is measured from it, and a restart the
               same day keeps it, so the day's loss budget can't be refilled by restarting
+  loss_day    the day the daily loss limit tripped (loss_why: what it said): no new entries until tomorrow, even if the
+              open positions recover
   high_water  the highest marked equity seen: below risk.max_drawdown_pct under it the account is locked until you
               reset it by hand (python -m nightshift risk --reset); a new day doesn't unlock it
   traded      tokens bought today: risk.one_trade_per_token_day refuses a second trade in any of them
@@ -61,9 +63,14 @@ class AccountRisk:
                                  f"its high of ${s['high_water']:.2f}; locked until reset by hand "
                                  f"(python -m nightshift risk --reset)")
             self.save(force=True)
-        if not why and self.daily_loss_pct and equity < s["day_start"] * (1 - self.daily_loss_pct / 100):
-            why = (f"daily loss limit: equity ${equity:.2f} is more than {self.daily_loss_pct:g}% under today's start of "
-                   f"${s['day_start']:.2f}; no new entries until tomorrow")
+        if (not why and self.daily_loss_pct and s.get("loss_day") != s["day"]
+                and equity < s["day_start"] * (1 - self.daily_loss_pct / 100)):
+            s["loss_day"] = s["day"]
+            s["loss_why"] = (f"daily loss limit: equity ${equity:.2f} fell more than {self.daily_loss_pct:g}% under today's "
+                             f"start of ${s['day_start']:.2f}; no new entries until tomorrow")
+            self.save(force=True)
+        if not why and self.daily_loss_pct and s.get("loss_day") == s["day"]:
+            why = s.get("loss_why") or "daily loss limit: no new entries until tomorrow"
         self._latch_ceiling()
         if not why and self.profit_stop_pct and s.get("ceiling_day") == s["day"]:
             why = (f"daily profit ceiling: closed profit today reached {self.profit_stop_pct:g}% of today's start of "
@@ -122,6 +129,7 @@ class AccountRisk:
     def new_life(self, balance: float, t: float) -> None:
         """A reset_on_halt lane starting its next life (paper research only): every limit measures from the fresh
         bankroll. `traded` stays: a respawn doesn't earn a second trade in today's tokens."""
-        self.state.pop("locked", None)
+        for key in ("locked", "loss_day", "loss_why"):
+            self.state.pop(key, None)
         self.state.update(day=self._today(t), day_start=round(balance, 4), high_water=round(balance, 4), last=round(balance, 4))
         self.save(force=True)

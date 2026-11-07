@@ -26,6 +26,30 @@ class TestAccountRisk(unittest.TestCase):
             self.assertIn("daily loss limit", b.update(91.0, DAY + 600))   # still measured from $100
             self.assertIsNone(b.update(91.0, DAY + 86400))                 # tomorrow starts again at $91
 
+    def test_daily_limit_holds_until_tomorrow_even_when_equity_recovers(self):
+        """2 Nov: it was worked out again at every check, so it lifted as soon as the open positions recovered:
+        exp_nolaunch stopped "until tomorrow" at 17:55 and was buying again at 18:04."""
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "r.json"
+            a = AccountRisk(path, daily_loss_pct=5)
+            self.assertIsNone(a.update(100.0, DAY))
+            why = a.update(94.0, DAY + 60)
+            self.assertIn("daily loss limit", why)
+            self.assertEqual(a.update(101.0, DAY + 120), why)                # back over the line: still stopped
+            b = AccountRisk(path, daily_loss_pct=5)                        # and after a restart
+            self.assertEqual(b.update(101.0, DAY + 180), why)
+            b.reset_lock(101.0)                                            # the hand reset is for the drawdown lock only
+            self.assertEqual(b.update(101.0, DAY + 240), why)
+            self.assertIsNone(b.update(101.0, DAY + 86400))                # tomorrow starts again
+
+    def test_a_new_life_doesnt_inherit_the_daily_stop(self):
+        with tempfile.TemporaryDirectory() as d:
+            a = AccountRisk(Path(d) / "r.json", daily_loss_pct=5)
+            a.update(100.0, DAY)
+            self.assertIn("daily loss limit", a.update(90.0, DAY + 60))
+            a.new_life(100.0, DAY + 120)                                   # a fresh bankroll, measured from itself
+            self.assertIsNone(a.update(100.0, DAY + 180))
+
     def test_drawdown_lock_needs_a_hand_reset(self):
         with tempfile.TemporaryDirectory() as d:
             a = AccountRisk(Path(d) / "r.json", max_drawdown_pct=15)
@@ -114,6 +138,22 @@ class TestEngineRisk(unittest.TestCase):
             asyncio.run(eng.step(DAY, [clean_snap(price=1.0, t=DAY)]))
             self.assertIn("daily loss limit", eng.risk_block)
             self.assertTrue(any(e["e"] == "halt" and e.get("account") for e in eng.log.events))
+
+    def test_daily_limit_resumes_only_on_a_new_day(self):
+        with tempfile.TemporaryDirectory() as d:
+            eng = self.engine(daily_loss_pct=5)
+            eng.account = AccountRisk(Path(d) / "r.json", daily_loss_pct=5)
+            eng.account.update(eng.equity.start * 1.2, DAY - 60)
+            asyncio.run(eng.step(DAY, [clean_snap(price=1.0, t=DAY)]))
+            self.assertIn("daily loss limit", eng.risk_block)
+            eng.equity.closed = eng.equity.start * 1.2                     # a winner closes: back over the line
+            asyncio.run(eng.step(DAY + 60, [clean_snap(price=1.0, t=DAY + 60)]))
+            self.assertIn("daily loss limit", eng.risk_block)
+            self.assertFalse([e for e in eng.log.events if e["e"] == "resume"])
+            asyncio.run(eng.step(DAY + 86400, [clean_snap(price=1.0, t=DAY + 86400)]))
+            self.assertIsNone(eng.risk_block)
+            self.assertEqual([e["reason"] for e in eng.log.events if e["e"] == "resume"],
+                             ["a new day: the daily limits start again"])
 
     def test_profit_ceiling_stops_new_entries_but_not_exits(self):
         with tempfile.TemporaryDirectory() as d:
