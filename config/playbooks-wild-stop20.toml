@@ -1,0 +1,21 @@
+# config/playbooks.toml with ONE value changed: the wild playbook's stop is 20%, not 30% (stop_max_pct too; trail_after_r
+# 1.67 -> 2.5 so the trailing stop still starts at +50% = 2.5 x 20%, as before). Lane `jup_w20` in config/compare.toml;
+# pre-registered in logs/research/PREREGISTERED-2026-11-12-exits.md.
+# Why: on the tapes, small-pool winners do dip first (median 6.6% before +50%, one in ten 22%+): a 10% stop would have
+# killed 35% of them, 20% kills 12%, 30% kills 6%; 20% still lost least overall, in both halves, and small pools lost at
+# every stop (logs/research/exit_sim-2026-11-12.md). Keep everything else in step with config/playbooks.toml.
+
+[[playbook]]
+name = "wild"               # small pools: lottery tickets. Sell in steps, ride the runners
+match = {max_liq = 133000}
+set = ["scanner.require_vol=false", "rug.max_insider_pct=12", "exec.stop_mode=fixed", "exec.stop_pct=20",
+       "exec.stop_max_pct=20", "exec.trail_pct=30", "exec.trail_vol_mult=0", "exec.take_profit_pct=0",
+       "exec.take_profit_r=99", "exec.ladder=[[50,0.33],[95,0.5]]", "exec.trail_after_r=2.5", "exec.time_stop_min=240",
+       "exec.max_concurrent=7", "sizer.mode=fixed_pct", "sizer.fixed_pct=10", "sizer.max_position_pct=10"]
+
+[[playbook]]
+name = "quick"              # everything bigger: take the +15% pop
+match = {}
+set = ["scanner.require_vol=false", "scanner.max_entry_vol_pct=0", "scanner.max_run_up_pct=10", "rug.max_insider_pct=12",
+       "exec.stop_mode=fixed", "exec.stop_pct=30", "exec.stop_max_pct=30", "exec.trail_pct=30", "exec.trail_vol_mult=0",
+       "exec.max_concurrent=5", "sizer.mode=fixed_pct", "sizer.fixed_pct=10", "sizer.max_position_pct=10"]

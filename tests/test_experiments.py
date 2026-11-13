@@ -152,7 +152,7 @@ class TestEndpoints(unittest.TestCase):
         async def go():
             port = free_port()
             with tempfile.TemporaryDirectory() as d:
-                session(Path(d), "fast_steps", "20261028-091036", [exit_ev(60, "$A", 0.5, 5.0)])
+                session(Path(d), "jup_q15", "20261028-091036", [exit_ev(60, "$A", 0.5, 5.0)])
                 old, srv.EXPERIMENT_LOGS = srv.EXPERIMENT_LOGS, Path(d)
                 server = await serve(Logger(None), port=port)
                 try:
@@ -165,14 +165,14 @@ class TestEndpoints(unittest.TestCase):
                     server.close()
                     srv.EXPERIMENT_LOGS = old
         page, api, foreign = asyncio.run(go())
-        self.assertEqual(json.loads(api[2])["runs"][0]["name"], "main")
+        self.assertEqual(json.loads(api[2])["runs"][0]["name"], "router_jup")
         self.assertEqual(page[0], 200)
         self.assertIn(b"Which rules are actually working?", page[2])
         self.assertIn("frame-ancestors http://127.0.0.1:8787 http://localhost:8787;", page[1]["content-security-policy"])
         self.assertEqual(api[0], 200)
         data = json.loads(api[2])
         names = [r["name"] for r in data["runs"]]                       # whatever config/compare.toml lists
-        self.assertEqual(names[:2], ["main", "fast_steps"])
+        self.assertEqual(names[:2], ["router_jup", "jup_q15"])
         self.assertEqual(data["runs"][1]["trades"], 1)
         self.assertEqual(foreign[0], 403)
 

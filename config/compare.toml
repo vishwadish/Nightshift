@@ -4,104 +4,94 @@
 # (<log dir>/<id>-<time>.jsonl). Real money is not allowed here: several rule sets can't share one real wallet.
 #
 # `set` takes the same SECTION.KEY=VALUE overrides as `run --set`, on top of config/live.toml (or --config).
-# The first run is the baseline: the one real money uses, and the one the others must beat on /experiments.
-
-# config/live.toml as it is: chosen 28 Oct from 3,000 combinations, using only settings that helped on both the
-# overnight and the day tapes (spike 2x, all out at +15%, 45-min limit, no volume-fade or flat exits).
+# The first run is the baseline: the one the others must beat on /experiments.
+#
 # risk.reset_on_halt (2 Nov), research lanes only: before it, a lane that hit its kill switch sat halted for days
 # collecting no data (fast_steps closed 29 trades in 3 days against main's 87), and a bled-down bankroll bets smaller
 # than the rules under test. Now a stop ends a "life": what's open is sold, the life's totals are logged (`episode`),
 # and the lane starts again at $100 with no memory. The deaths count on /experiments, so a strategy can't look good by
-# respawning. The profile lanes below must NOT have it: they stop exactly as real money would.
-[[run]]
-id = "main"
-name = "Live rules (28 Oct)"
-set = ["risk.reset_on_halt=true"]
-
-# 28 Oct evening (tools/research/wild3.py, logs/research/): every spike bought at the first flag, whatever the rules
-# said, made +0.5%/trade selling in steps but -2.7% with the +15% target, carried by 9 runners (+90% to +410%). The
-# live rules never get those: they wait ~8 min to measure volatility (the runners had moved by then), and 4 of the 9
-# have insiders over 8%. These two buy on the first clean spike (fixed 30% stop, no volatility wait), allow insiders up
-# to 12%, use 5 slots of $10, and differ only in the exits. Replayed on 28 Oct (picked with hindsight, one day):
-# steps +$10.01, +15% target +$12.26 per $100; the live rules +$1.33. Real quotes will show what replays can't: in a
-# fast pump the Jupiter quote may run past the 4% chase cap.
-[[run]]
-id = "fast_steps"
-name = "Fast + sell in steps"
-set = ["scanner.require_vol=false", "rug.max_insider_pct=12", "exec.stop_mode=fixed", "exec.stop_pct=30",
-       "exec.stop_max_pct=30", "exec.take_profit_pct=0", "exec.take_profit_r=99", "exec.ladder=[[50,0.33],[95,0.5]]",
-       "exec.trail_after_r=1.67", "exec.trail_pct=30", "exec.trail_vol_mult=0", "exec.time_stop_min=240",
-       "exec.max_concurrent=5", "sizer.mode=fixed_pct", "sizer.fixed_pct=10", "sizer.max_position_pct=10", "risk.reset_on_halt=true"]
-
-[[run]]
-id = "fast_tp15"
-name = "Fast + sell at +15%"
-set = ["scanner.require_vol=false", "scanner.max_entry_vol_pct=0", "scanner.max_run_up_pct=10", "rug.max_insider_pct=12",
-       "exec.stop_mode=fixed", "exec.stop_pct=30", "exec.stop_max_pct=30", "exec.trail_pct=30", "exec.trail_vol_mult=0",
-       "exec.max_concurrent=5", "sizer.mode=fixed_pct", "sizer.fixed_pct=10", "sizer.max_position_pct=10", "risk.reset_on_halt=true"]
+# respawning. The profile lanes below must NOT have it: they stop exactly as real money would. The console's Compare
+# card shows the current life only; /experiments and tools/research/progress.py count every life.
+#
+# Retired 12 Nov (the user's call: spend the quotes on fewer lanes; their logs and state folders stay, and
+# logs/research/exit_sim-2026-11-12.md replays their entries). Closed trades and P&L across every life since 28 Oct,
+# research sizing ($10 a trade):
+#   main (config/live.toml as shipped 28 Oct)      633 trades   -$26.33   the old rules; answered
+#   fast_steps (fast entry, sell in steps)         360 trades   -$72.97
+#   fast_tp15 (fast entry, +15% target)            849 trades  -$159.45   the most trades of any lane
+#   router (one wallet, DexScreener prices)        615 trades   -$88.66   router_jup, the same rules on Jupiter prices,
+#                                                                         did $22 better on the same days, so it stays
+#   router_launch (+ launch checks)                199 trades   -$50.39   the checks refused entries and lost more a trade
+#   router_snipers (+ launch + sniper checks)      177 trades   -$20.56
+#   night_only (rules per token, 21:00-07:00)      243 trades   -$23.52   a little less a trade than all day; still negative
+#   night_wild (small pools only, 21:00-07:00)     158 trades   -$12.23
+# No lane, in this file or any before it, has been positive after costs over its whole record.
 
 # One wallet, the rules picked per token (config/playbooks.toml): pools under $133k get the fast entry and selling in
-# steps (fast_steps' rules), bigger ones the fast entry and the +15% target (fast_tp15's). 10 slots in all (wild up to
-# 7, quick up to 5) and up to $100 in tokens, as real money runs it since 29 Oct. Replayed on 28 Oct: +$24.14 per $100 (+$13.11 / +$11.03), both single fast rule sets lower. This is the
-# one-wallet candidate: if it beats each of them live, it's what real money should run.
-[[run]]
-id = "router"
-name = "One wallet, rules per token"
-set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "risk.reset_on_halt=true"]
-
-# The same one-wallet rules, but the watched tokens' price, volume and buys/sells come from Jupiter (15 s fresh)
-# instead of DexScreener (35 s): on 29 Oct Jupiter showed 126 of 131 moves of 1%+ first, by a median of 30 s. Liquidity
-# and pool age stay DexScreener's, so the $ thresholds mean the same. If it buys earlier and better than `router`,
-# real money switches with --set run.prices=jupiter.
+# steps, bigger ones the fast entry and the +15% target; 10 slots in all (wild up to 7, quick up to 5), up to $100 in
+# tokens. The watched tokens' price, volume and buys/sells come from Jupiter (15 s fresh) instead of DexScreener
+# (35 s): on 29 Oct Jupiter showed 126 of 131 moves of 1%+ first, by a median of 30 s. Liquidity and pool age stay
+# DexScreener's, so the $ thresholds mean the same. Since 12 Nov this is the base the three exit lanes below change.
+# Its record to 12 Nov: 806 trades, -$66.75 across 8 lives (7 deaths).
 [[run]]
 id = "router_jup"
 name = "One wallet, Jupiter data"
 set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "run.prices=jupiter", "risk.reset_on_halt=true"]
 
+# Three exit changes, one each, fixed before their results (logs/research/PREREGISTERED-2026-11-12-exits.md). From the
+# replay of every lane entry 28 Oct - 12 Nov on the tapes (logs/research/exit_sim-2026-11-12.md, exploratory): in big
+# pools the winners don't dip first (median 0.5% before +15%), so a 15% stop beat 30% in both halves, and the 45-minute
+# limit sold winners that reached +15% later (240 min: +0.4 pt a trade on the same entries; "no limit" held only in the
+# first half, so it isn't tested). In small pools the winners do dip first (median 6.6%, one in ten 22%+): a 20% stop
+# lost least (still negative) and the 240-minute limit protects (no limit was worse). Each lane is router_jup with a
+# playbook file that differs from config/playbooks.toml in one value.
+[[run]]
+id = "jup_q15"
+name = "Jupiter data + quick stop 15%"
+set = ["run.playbooks=config/playbooks-quick-stop15.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "run.prices=jupiter", "risk.reset_on_halt=true"]
+
+[[run]]
+id = "jup_q240"
+name = "Jupiter data + quick 240-min limit"
+set = ["run.playbooks=config/playbooks-quick-240m.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "run.prices=jupiter", "risk.reset_on_halt=true"]
+
+[[run]]
+id = "jup_w20"
+name = "Jupiter data + wild stop 20%"
+set = ["run.playbooks=config/playbooks-wild-stop20.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "run.prices=jupiter", "risk.reset_on_halt=true"]
+
 # Insider Calls (@inside_calls), its 60 most recent calls with price history, after 2% costs and +30% / -15% / 60 min:
 # +5.3% a trade buying 1 min after the post, +2.0% at 3 min, +2.3% at 5 min (the older half did much better than the
 # newer). This rule set buys only that channel's posted contract addresses, as fast as the rules allow: no signals of
-# its own, no 8-minute volatility wait (fixed 15% stop), the full rug check and the 60-minute minimum age, and the
-# backtest's exits. Posts that name only a $TICKER, without an address, are not bought.
+# its own, no 8-minute volatility wait (fixed 15% stop), and the backtest's exits. Posts that name only a $TICKER,
+# without an address, are not bought.
+# 12 Nov (the user's call; paper only, not a gate lane): every call is bought unless it's a honeypot. The only safety
+# checks left are that RugCheck has a report, the freeze authority is revoked (a live one can freeze the buyer's
+# tokens), no Token-2022 transfer trap (fee, hook, permanent delegate, non-transferable), and the executor's own
+# guard: a Jupiter sell route exists and buying then selling now loses at most 15% (the 4% default is a cost cap;
+# 15% is a sell-tax-sized loss, past the 10% tax GoPlus calls danger and the ~2% a small pool's round trip costs).
+# Off for this lane: the $30k liquidity floor, the 60-minute age, LP lock, dev wallet, top-10, mint authority,
+# RugCheck score and danger flags, insiders, holders, the rugged verdict, the no-chase and volatility waits, and
+# the chase cap. Missing data no longer blocks. Slots (3), the hourly cap, the loss-streak pause, the 15% stop and
+# sizing are unchanged.
 [[run]]
 id = "calls"
-name = "Insider Calls (buy if safe)"
+name = "Insider Calls (buy unless honeypot)"
 set = ["telegram.mode=buy", 'telegram.buy_from=["inside_calls"]', "scanner.min_vol_spike=1000", "scanner.require_vol=false",
        "exec.take_profit_pct=30", "exec.tp1_r=0", "exec.trail_after_r=99", "exec.time_stop_min=60",
-       "exec.volume_fade_exit=0", "exec.flat_time_stop_min=0", "risk.reset_on_halt=true"]
-
-# Launch checks (29 Oct, the user's go-ahead to test them on paper first): the router rules plus a look at each
-# flagged token's first 5 blocks (Helius). Bundles: wallets that bought in a block of 4+ buys; the creator's own
-# launch buy; snipers: the other early buyers. On the 36 tokens traded 28-29 Oct, bundles <= 20% and creator <= 10%
-# kept 16 tokens averaging +1.3% a trade and refused 20 averaging -7.7%; snipers alone were mixed, hence two lanes.
-# These lanes and the others also watch pump.fun graduations as they happen (PumpPortal, tools/dryrun.sh).
-[[run]]
-id = "router_launch"
-name = "One wallet + launch checks"
-set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100",
-       "rug.max_launch_bundle_pct=20", "rug.max_launch_dev_pct=10", "risk.reset_on_halt=true"]
-
-[[run]]
-id = "router_snipers"
-name = "One wallet + launch + sniper checks"
-set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100",
-       "rug.max_launch_bundle_pct=20", "rug.max_launch_dev_pct=10", "rug.max_launch_sniper_pct=10", "risk.reset_on_halt=true"]
-
-# Trading hours (29 Oct, the user asked whether running only overnight pays; tools/research/overnight.py): on 30 days
-# of candles, overnight (21:00-07:00 Eastern) beat the day for the wild rules (+0.27% against -1.84% a trade) and made
-# no difference for the quick rules (-1% at every hour). Two lanes, from the night of 29 Oct:
-[[run]]
-id = "night_only"
-name = "Rules per token, 9 pm - 7 am only"
-set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "risk.entry_hours=21-7", "risk.reset_on_halt=true"]
-
-[[run]]
-id = "night_wild"
-name = "Small pools only, 9 pm - 7 am"
-set = ["run.playbooks=config/playbooks_night.toml", "exec.max_concurrent=10", "live.max_exposure_usd=100", "risk.reset_on_halt=true"]
+       "exec.volume_fade_exit=0", "exec.flat_time_stop_min=0", "risk.reset_on_halt=true",
+       "scanner.min_liquidity_usd=0", "rug.min_liquidity_usd=0", "scanner.min_age_min=0", "scanner.max_run_up_pct=0",
+       "scanner.max_entry_vol_pct=0", "scanner.min_entry_vol_pct=0", "exec.max_chase_pct=100",
+       "rug.require_freeze_revoked=true", "rug.fail_on_risky_extensions=true", "rug.require_mint_revoked=false",
+       "rug.min_lp_locked_pct=0", "rug.min_lp_lock_days=0", "rug.max_dev_wallet_pct=100", "rug.max_dev_sold_pct_15m=100",
+       "rug.max_top10_pct=100", "rug.max_rugcheck_score=100", "rug.fail_on_danger_flags=false", "rug.fail_if_rugged=false",
+       "rug.max_insider_pct=1000000", "rug.min_holders=0", "rug.fail_on_unknown=false", "live.max_roundtrip_loss_pct=15"]
 
 # The real-money profile, exactly (config/real_profile.toml: what `run --trade real` runs). Real money waits for this
 # lane to pass the gate in GOING_LIVE.md. Its count starts at 29 Oct 20:00, when it became the profile itself.
+# 12 Nov: it failed that gate (GOING_LIVE.md): its worst day, -5.8% on 4 Nov, is past the -5% criterion 5 allows, and a
+# worst day can't improve. Locked since 10 Nov 11:56 by its own 15% account lock, it trades nothing; it stays here,
+# frozen, only as the reference the five experiments are paired against. Real money stays paused.
 [[run]]
 id = "real_next"
 name = "Real-money profile (frozen)"
@@ -143,3 +133,4 @@ id = "exp_nolaunch"
 name = "Profile without launch check"
 profile = "config/real_profile.toml"
 set = ["rug.max_launch_bundle_pct=0", "rug.max_launch_dev_pct=0"]   # 0 = off; every other safety check stays
+

@@ -87,14 +87,39 @@ class TestCompareFile(unittest.TestCase):
     def test_shipped_compare_file(self):
         from nightshift.__main__ import _variants
         v = _variants(argparse.Namespace(compare=str(ROOT / "config/compare.toml")))
-        self.assertEqual([x[0] for x in v][:4], ["main", "fast_steps", "fast_tp15", "router"])
-        self.assertEqual(v[0][2], ["live.state_dir=state-main", "risk.reset_on_halt=true"])   # the baseline is live.toml
-                                                                              # plus the research lanes' lives setting
-        self.assertEqual(v[1][1], "Fast + sell in steps")
-        self.assertIn("live.state_dir=state-fast_steps", v[1][2])
-        self.assertIn("exec.ladder=[[50,0.33],[95,0.5]]", v[1][2])
-        self.assertIn("run.playbooks=config/playbooks.toml", v[3][2])
+        self.assertEqual([x[0] for x in v][:4], ["router_jup", "jup_q15", "jup_q240", "jup_w20"])   # 12 Nov: the one-wallet
+        self.assertEqual(v[0][2], ["live.state_dir=state-router_jup", "run.playbooks=config/playbooks.toml",   # base, then its
+                                   "exec.max_concurrent=10", "live.max_exposure_usd=100", "run.prices=jupiter",   # three exit lanes
+                                   "risk.reset_on_halt=true"])
+        self.assertEqual(v[1][1], "Jupiter data + quick stop 15%")
+        self.assertIn("live.state_dir=state-jup_q15", v[1][2])
+        self.assertIn("run.playbooks=config/playbooks-quick-stop15.toml", v[1][2])
+        self.assertIn("run.playbooks=config/playbooks-quick-240m.toml", v[2][2])
+        self.assertIn("run.playbooks=config/playbooks-wild-stop20.toml", v[3][2])
+        for lane in v[1:4]:                                                   # each exit lane is router_jup plus its file
+            self.assertEqual([x for x in lane[2] if not x.startswith("live.state_dir=") and not x.startswith("run.playbooks=")],
+                             v[0][2][2:])
         self.assertEqual(_variants(argparse.Namespace(compare=None)), [("main", "", [])])
+
+    def test_exit_lane_playbooks_differ_from_the_base_in_one_value(self):
+        from nightshift.config import load_config, playbooks, book_config
+        base = load_config(str(ROOT / "config/live.toml"), {"run": {"playbooks": "config/playbooks.toml", "prices": "jupiter"}})
+        books = {b["name"]: book_config(base, b) for b in playbooks(base)}
+        self.assertEqual((books["quick"].exec.stop_pct, books["quick"].exec.time_stop_min, books["wild"].exec.stop_pct,
+                          books["wild"].exec.trail_after_r), (30.0, 45.0, 30.0, 1.67))
+        for path, changed, keys in (("config/playbooks-quick-stop15.toml", "quick", {"stop_pct": 15.0, "stop_max_pct": 15.0}),
+                                    ("config/playbooks-quick-240m.toml", "quick", {"time_stop_min": 240.0}),
+                                    ("config/playbooks-wild-stop20.toml", "wild", {"stop_pct": 20.0, "stop_max_pct": 20.0,
+                                                                                    "trail_after_r": 2.5})):
+            cfg = load_config(str(ROOT / "config/live.toml"), {"run": {"playbooks": path, "prices": "jupiter"}})
+            got = {b["name"]: book_config(cfg, b) for b in playbooks(cfg)}
+            self.assertEqual(sorted(got), ["quick", "wild"], path)
+            other = "wild" if changed == "quick" else "quick"
+            self.assertEqual(got[other], books[other], f"{path}: the {other} playbook must stay the base's")
+            for k, want in keys.items():
+                self.assertEqual(getattr(got[changed].exec, k), want, f"{path}: {k}")
+            same = {k: v for k, v in vars(got[changed].exec).items() if k not in keys}
+            self.assertEqual(same, {k: v for k, v in vars(books[changed].exec).items() if k not in keys}, path)
 
     def test_no_launch_lane_is_real_next_without_the_launch_check(self):
         import dataclasses

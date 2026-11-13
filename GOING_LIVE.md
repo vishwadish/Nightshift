@@ -214,6 +214,16 @@ request both were unlocked with the same `reset_lock` that `risk --reset` uses, 
 marks start again from their balances ($87.73 and $87.59). The locks stay in their logs, and the review should count them:
 real money would have stopped there until someone looked.
 
+**`real_next` failed the gate (12 Nov).** Its worst day, −5.8% on 4 Nov, is past the −5% that criterion 5 of
+`logs/research/PREREGISTERED-2026-10-29.md` allows, and a worst day can only get worse, so the verdict doesn't wait for the
+full sample: 90 trades in 32 tokens over 12 days, −$13.08, both halves negative, and all of the loss is its twelve 30% stops.
+It has also been locked since 10 Nov 11:56 by its own 15% account lock (equity $86.21 against a high of $101.54), which on
+real money is the "stop, sell everything, review" condition above. It keeps running, frozen and locked, only as the
+reference the five experiments are paired against; real money stays paused and nothing in this file loosens. The
+experiments run on to their own samples. The same day eight research lanes were retired to spend the quotes on fewer
+lanes, and three one-change exit lanes started (`logs/research/PREREGISTERED-2026-11-12-exits.md`); none of them is a
+path to real money without a new pre-registered document.
+
 **2. Tiny real.** `tools/real.sh`, at the profile's sizes, for at least 2 weeks and 50 trades, with the same tests.
 
 **3. Only then** raise size, one step at a time, each step after another 50 trades that pass. A size change is an
