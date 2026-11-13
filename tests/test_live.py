@@ -353,23 +353,70 @@ class TestWatchListAndReplay(unittest.TestCase):
 
 
 class TestVanishGrace(unittest.TestCase):
-    """One failed DexScreener poll must not dump a position; a pair gone for good must."""
+    """A feed gap must not dump a position; a pair gone for good must. 12 Nov: three failed DexScreener polls sold
+    every open position in 12 lanes as "liquidity pulled", and the exits booked 5% of 5% of the last price."""
 
-    def test_missing_pair_needs_more_than_grace_polls(self):
+    def _engine(self, feed=None):
         from nightshift.engine import Engine
         cfg = load_config(ROOT / "config/live.toml", {"exec": {"latency_ticks": 0}})
-        eng = Engine(cfg, None, Logger(None))
+        eng = Engine(cfg, feed, Logger(None))
         s = Snapshot("$X", "X", "P", 0.0, 1.0, 80_000, 5_000, 20_000, 80, 40, 120)
         r = eng.exec.enter(s, SizeDecision(True, usd=5, pct=5), "test", 15, 10)
         self.assertTrue(r.ok)
-        for i in (1, 2):
+        return eng, r.position
+
+    @staticmethod
+    def _others(n, t, with_x=False):
+        quiet = [Snapshot(f"$O{i}", f"O{i}", "P", t, 1.0, 80_000, 0, 20_000, 0, 0, 120) for i in range(n)]
+        return ([Snapshot("$X", "X", "P", t, 1.0, 80_000, 5_000, 20_000, 80, 40, 120)] if with_x else []) + quiet
+
+    def test_missing_pair_needs_more_than_grace_polls(self):
+        eng, p = self._engine()
+        for i in (1, 2, 3):                                  # 2 grace polls, then "pulled?" asked once: not yet
             asyncio.run(eng.step(15.0 * i, []))
             self.assertEqual(len(eng.exec.positions), 1, f"sold after {i} missed polls")
-            self.assertEqual(r.position.last_price, 1.0)           # mark not wiped by the missing data
-        asyncio.run(eng.step(45.0, []))
+            self.assertEqual(p.last_price, 1.0)              # mark not wiped by the missing data
+        asyncio.run(eng.step(60.0, []))                      # the 4th: gone, on two healthy polls in a row
         self.assertEqual(len(eng.exec.positions), 0)
         exit_ev = [e for e in eng.log.events if e["e"] == "exit"][0]
         self.assertTrue(exit_ev["reason"].startswith("liquidity pulled"))
+        self.assertAlmostEqual(exit_ev["mid"], 0.05)         # 5% of the last real price, not 5% of 5%
+
+    def test_a_failed_price_call_is_a_gap_not_a_rug(self):
+        import types
+        feed = types.SimpleNamespace(unfetched={"X"})        # the feed's price call for X's batch raised
+        eng, p = self._engine(feed)
+        for i in range(1, 9):                                # two minutes of failed calls
+            asyncio.run(eng.step(15.0 * i, []))
+        self.assertEqual(len(eng.exec.positions), 1)
+        self.assertEqual(p.last_price, 1.0)
+        feed.unfetched = set()                               # the calls work again, and the pair is really gone
+        for i in range(9, 13):
+            asyncio.run(eng.step(15.0 * i, []))
+        self.assertEqual(len(eng.exec.positions), 0)
+
+    def test_a_poll_that_loses_most_of_the_market_is_a_gap(self):
+        eng, p = self._engine()
+        asyncio.run(eng.step(15.0, self._others(9, 15.0, with_x=True)))        # a healthy poll: 10 tokens
+        for i in range(2, 10):                               # polls with 2 of the 10: the feed is broken, not X
+            asyncio.run(eng.step(15.0 * i, self._others(2, 15.0 * i)))
+        self.assertEqual(len(eng.exec.positions), 1)
+        self.assertEqual(p.last_price, 1.0)
+        for i in range(10, 14):                              # healthy polls (9 of 10) without X: really gone
+            asyncio.run(eng.step(15.0 * i, self._others(9, 15.0 * i)))
+        self.assertEqual(len(eng.exec.positions), 0)
+
+    def test_one_low_liquidity_poll_doesnt_sell(self):
+        from nightshift.agents.executor import PaperExecutor
+        ex = PaperExecutor(load_config(ROOT / "config/live.toml").exec)       # liquidity_pull_exit_pct = 30
+        s = Snapshot("$X", "X", "P", 0.0, 1.0, 80_000, 5_000, 20_000, 80, 40, 120)
+        self.assertTrue(ex.enter(s, SizeDecision(True, usd=5, pct=5), "test", 15, 10).ok)
+        low = lambda t: {"X": Snapshot("$X", "X", "P", t, 1.0, 20_000, 5_000, 20_000, 80, 40, 120)}   # 75% gone
+        back = lambda t: {"X": Snapshot("$X", "X", "P", t, 1.0, 80_000, 5_000, 20_000, 80, 40, 120)}
+        self.assertEqual(ex.check_exits(low(15.0), 15.0), [])             # one bad value
+        self.assertEqual(ex.check_exits(back(30.0), 30.0), [])            # it came back: forgotten
+        self.assertEqual(ex.check_exits(low(45.0), 45.0), [])
+        self.assertEqual(ex.check_exits(low(60.0), 60.0)[0][1:], ("liquidity pulled (75% gone)", 1.0))
 
     def test_exit_due_on_a_missed_poll_fills_at_last_price(self):
         from nightshift.engine import Engine
@@ -381,6 +428,21 @@ class TestVanishGrace(unittest.TestCase):
         exit_ev = [e for e in eng.log.events if e["e"] == "exit"][0]
         self.assertIn("stop", exit_ev["reason"])
         self.assertGreater(exit_ev["pnl_pct"], -30)                       # ~-21%, not -95% at a "rugged" price
+
+    def test_failed_price_batch_marks_its_tokens_unfetched(self):
+        async def go():
+            f = TestFeedResilience().feed()
+            f.ds_pairs = TestFeedResilience.Client(status=500)
+            f._started, f._last_discovery, f.watch = True, 1_000.0, {"A": 0.0, "B": 0.0}
+            out = await f.step(1_000.0)
+            gone = set(f.unfetched)
+            f.ds_pairs = TestFeedResilience.Client(doc=[])                # back up: an empty answer is a verdict
+            await f.step(1_015.0)
+            return out, gone, set(f.unfetched)
+        out, gone, after = asyncio.run(go())
+        self.assertEqual(out, [])
+        self.assertEqual(gone, {"A", "B"})
+        self.assertEqual(after, set())
 
 
 class TestFixedTakeProfit(unittest.TestCase):

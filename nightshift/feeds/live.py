@@ -359,6 +359,8 @@ class LiveFeed:
         self.discovery_every_s = discovery_every_s
         self.rugcheck_ttl_s = rugcheck_ttl_s
         self.watch: dict[str, float] = {}         # mint -> last time a discovery source listed it
+        self.unfetched: set[str] = set()         # mints whose price call failed on the last poll: a gap in the data,
+                                                 # not a pair that vanished (the engine gives them no verdict)
         self.pinned: set[str] = set()
         self._last_discovery = 0.0
         self._rc_cache: dict[str, tuple[float, dict]] = {}
@@ -520,12 +522,15 @@ class LiveFeed:
             self._discovery = asyncio.ensure_future(self._discover())
         mints = list(self.watch)
         snaps: dict[str, Snapshot] = {}
+        self.unfetched = set()
         for i in range(0, len(mints), 30):
+            batch = mints[i:i + 30]
             try:
-                doc = await self.ds_pairs.get_json(f"{DS}/tokens/v1/{self.ds_chain}/{','.join(mints[i:i + 30])}", retries=1)
+                doc = await self.ds_pairs.get_json(f"{DS}/tokens/v1/{self.ds_chain}/{','.join(batch)}", retries=1)
                 snaps.update(parse_ds_pairs(doc, t, self.chain))
             except Exception:
                 self._err("dexscreener-prices")
+                self.unfetched.update(batch)        # no answer is not "gone": the engine treats these as a gap
         for m, s in snaps.items():
             s.organic_score = self.organic.get(m)
         out = [s for m, s in snaps.items() if m not in self.not_tradable]

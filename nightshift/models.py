@@ -136,6 +136,7 @@ class Position:
     decimals: int = 0
     token_program: str = ""
     signatures: list[str] = field(default_factory=list)
+    liq_low_polls: int = 0        # polls in a row with liquidity under the pull threshold (one can be a bad value)
 
     def __post_init__(self):
         if not self.cost_open:

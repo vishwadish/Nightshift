@@ -100,8 +100,9 @@ class ExecCfg:
     cooldown_min: float = 60.0          # after exiting a token, leave it alone
     latency_ticks: int = 1              # orders decided on tick t fill at tick t+1 prices (0 = instant)
     max_chase_pct: float = 5.0          # skip the entry if price ran more than this before the fill
-    vanish_grace_ticks: int = 0         # live: a pair must be missing from the feed for more than this many
-                                        # polls before it counts as rugged (one failed API call isn't a rug)
+    vanish_grace_ticks: int = 0         # live: a pair must be missing from this many healthy polls before the
+                                        # executor asks "pulled?" (which then needs 2 polls in a row). A failed
+                                        # price call or a poll that lost most tokens is a gap and never counts
     # volatility-adaptive stop: stop = clamp(stop_vol_mult x sigma(horizon), min, max); stop_pct when sigma unknown
     stop_mode: str = "fixed"            # "fixed" | "vol"
     stop_vol_mult: float = 2.0

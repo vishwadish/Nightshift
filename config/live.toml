@@ -99,7 +99,9 @@ network_fee_usd = 0.03     # paper model only: base + priority fee per swap
 max_concurrent = 3
 cooldown_min = 90
 latency_ticks = 1          # paper only; real orders go out on the tick they're decided
-vanish_grace_ticks = 2     # a pair must be missing for 3 polls (~45 s) before we treat it as rugged
+vanish_grace_ticks = 2     # missing from 2 healthy polls: no verdict; from the 3rd, "pulled" must hold on 2 polls in a
+                           # row, so a pair that is really gone sells on the 4th poll (~60 s). A failed price call, or
+                           # a poll with under half of the last poll's tokens, is a feed gap and counts for nothing (12 Nov)
 
 [risk]
 kill_switch_dd_pct = 12

@@ -127,12 +127,25 @@ class PaperExecutor:
         return pos
 
     # ---- exits ---------------------------------------------------------------
+    def _liquidity_pulled(self, p: Position, s: Snapshot) -> tuple[str, float] | None:
+        """Liquidity under the pull threshold on two polls in a row. One poll can be a bad value or a feed hiccup;
+        a real pull doesn't come back 15 seconds later."""
+        c = self.cfg_for(p)
+        if s.liquidity_usd < p.entry_liq * (1 - c.liquidity_pull_exit_pct / 100.0):
+            p.liq_low_polls += 1
+            if p.liq_low_polls >= 2:
+                return f"liquidity pulled ({(1 - s.liquidity_usd / p.entry_liq):.0%} gone)", 1.0
+            return None
+        p.liq_low_polls = 0
+        return None
+
     def _exit_reason(self, p: Position, s: Snapshot) -> tuple[str, float] | None:
         c = self.cfg_for(p)
         held_min = (s.t - p.t_open) / 60.0
         r = p.stop_pct or c.stop_pct
-        if s.liquidity_usd < p.entry_liq * (1 - c.liquidity_pull_exit_pct / 100.0):
-            return f"liquidity pulled ({(1 - s.liquidity_usd / p.entry_liq):.0%} gone)", 1.0
+        pulled = self._liquidity_pulled(p, s)
+        if pulled:
+            return pulled
         if s.price <= p.stop_price:
             return ("breakeven stop hit" if p.scaled else f"stop {r:.3g}% hit"), 1.0
         if s.price >= p.tp_price:
@@ -166,13 +179,18 @@ class PaperExecutor:
             if p.id in skip:               # no fresh data this tick: no decision, and keep the last mark
                 continue
             c = self.cfg_for(p)
-            s = snaps.get(p.mint) or self.vanished(p, t)
-            p.last_price = s.price
-            p.high = max(p.high, s.price)
-            r = p.stop_pct or c.stop_pct
-            if not p.trailing and p.high >= p.entry_price * (1 + r * c.trail_after_r / 100.0):
-                p.trailing = True
-            decision = self._exit_reason(p, s)
+            s = snaps.get(p.mint)
+            if s is None:
+                # gone from healthy polls past the grace: the only question is "pulled?", asked twice. The made-up
+                # 5% price must not move the marks or trip the stop (12 Nov: it did, and the exit booked 5% of 5%)
+                decision = self._liquidity_pulled(p, self.vanished(p, t))
+            else:
+                p.last_price = s.price
+                p.high = max(p.high, s.price)
+                r = p.stop_pct or c.stop_pct
+                if not p.trailing and p.high >= p.entry_price * (1 + r * c.trail_after_r / 100.0):
+                    p.trailing = True
+                decision = self._exit_reason(p, s)
             if decision:
                 out.append((p, *decision))
         return out

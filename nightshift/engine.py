@@ -115,7 +115,8 @@ class Engine:
         self.filter_reasons: dict[str, int] = {}
         self.pending_entries: list = []      # (flag, size, reason, stop_pct, trail_pct) -> filled next tick
         self.pending_exits: list = []        # (position id, reason, fraction) -> filled next tick
-        self.missing: dict[int, int] = {}    # position id -> polls in a row its pair was missing from the feed
+        self.missing: dict[int, int] = {}    # position id -> healthy polls in a row its pair was missing from the feed
+        self._poll_size = 0                  # tokens in the last healthy poll: a poll with under half is a feed gap
         self.armed: dict[str, dict] = {}     # mint -> signal waiting for confirmation (confirm_polls > 0)
         self.risk_off: str | None = None     # why the market-breadth filter is vetoing longs, if it is
         self.user_stop = False               # you asked for no new entries (state/STOP); reversible, unlike a halt
@@ -239,6 +240,18 @@ class Engine:
         by_mint = {s.mint: s for s in snaps}
         self.last_snaps = by_mint
         self.scanner.observe(snaps)
+        # A price call that failed, or a poll that lost more than half of the last healthy poll's tokens, is a gap in
+        # the feed, not a wave of rugs: those positions get no verdict this tick and the poll doesn't count toward
+        # "vanished". 12 Nov: three failed DexScreener polls sold every open position in 12 lanes as "liquidity
+        # pulled" (live, that is the emergency sell at up to 25% slippage).
+        unfetched = getattr(self.feed, "unfetched", None) or set()
+        gap_poll = self._poll_size > 0 and len(by_mint) < 0.5 * self._poll_size
+        if not gap_poll:
+            self._poll_size = len(by_mint)
+        grace_ticks = self.cfg.exec.vanish_grace_ticks
+
+        def feed_gap(p) -> bool:
+            return gap_poll or p.mint in unfetched
 
         # 1. fill orders placed on the previous tick at *this* tick's prices (latency)
         for pid, reason, frac in self.pending_exits:
@@ -248,7 +261,7 @@ class Engine:
                 if s is None:
                     # one missed poll on the fill tick is a feed gap, not a rug: sell at the last price, not 5% of
                     # it (and live, not as an emergency at 25% slippage). Gone past the grace polls: assume pulled
-                    gap = self.missing.get(p.id, 0) < self.cfg.exec.vanish_grace_ticks
+                    gap = self.missing.get(p.id, 0) < grace_ticks or feed_gap(p)
                     s = self.exec._last_known(p, by_mint, t) if gap else self.exec.vanished(p, t)
                 await self._close(p, s, reason, frac)
         self.pending_exits = []
@@ -259,9 +272,14 @@ class Engine:
         # 2. EXEC (manage): decide exits on this tick's data
         grace = set()
         for p in self.exec.positions.values():
-            self.missing[p.id] = 0 if p.mint in by_mint else self.missing.get(p.id, 0) + 1
-            if 0 < self.missing[p.id] <= self.cfg.exec.vanish_grace_ticks:
-                grace.add(p.id)
+            if p.mint in by_mint:
+                self.missing[p.id] = 0
+            elif feed_gap(p):
+                grace.add(p.id)                      # no data and no verdict: keep the last mark
+            else:
+                self.missing[p.id] = self.missing.get(p.id, 0) + 1
+                if self.missing[p.id] <= grace_ticks:
+                    grace.add(p.id)
         decisions = self.exec.check_exits(by_mint, t, grace)
         if not self.immediate:
             self.pending_exits = [(p.id, reason, frac) for p, reason, frac in decisions]

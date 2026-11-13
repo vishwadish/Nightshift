@@ -130,13 +130,17 @@ class TestExecutor(unittest.TestCase):
         cases = [
             (dict(price=0.90), "stop 8% hit"),
             (dict(price=1.25), "take-profit 2.5R"),
-            (dict(liquidity_usd=10_000), "liquidity pulled"),
         ]
         for kw, expected in cases:
             ex, p = self.open()
             out = ex.check_exits({p.mint: snap(t=60, **kw)}, 60)
             self.assertEqual(len(out), 1, kw)
             self.assertTrue(out[0][1].startswith(expected), out[0][1])
+        ex, p = self.open()                                               # a pull must hold on two polls in a row
+        self.assertEqual(ex.check_exits({p.mint: snap(t=60, liquidity_usd=10_000)}, 60), [])
+        out = ex.check_exits({p.mint: snap(t=75, liquidity_usd=10_000)}, 75)
+        self.assertEqual(len(out), 1)
+        self.assertTrue(out[0][1].startswith("liquidity pulled"), out[0][1])
 
     def test_volume_fade_after_min_hold(self):
         ex, p = self.open()
