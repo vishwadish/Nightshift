@@ -152,7 +152,7 @@ class TestEndpoints(unittest.TestCase):
         async def go():
             port = free_port()
             with tempfile.TemporaryDirectory() as d:
-                session(Path(d), "jup_q15", "20261028-091036", [exit_ev(60, "$A", 0.5, 5.0)])
+                session(Path(d), "jup_w20", "20261028-091036", [exit_ev(60, "$A", 0.5, 5.0)])
                 old, srv.EXPERIMENT_LOGS = srv.EXPERIMENT_LOGS, Path(d)
                 server = await serve(Logger(None), port=port)
                 try:
@@ -172,7 +172,7 @@ class TestEndpoints(unittest.TestCase):
         self.assertEqual(api[0], 200)
         data = json.loads(api[2])
         names = [r["name"] for r in data["runs"]]                       # whatever config/compare.toml lists
-        self.assertEqual(names[:2], ["router_jup", "jup_q15"])
+        self.assertEqual(names[:2], ["router_jup", "jup_w20"])
         self.assertEqual(data["runs"][1]["trades"], 1)
         self.assertEqual(foreign[0], 403)
 

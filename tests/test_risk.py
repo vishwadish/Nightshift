@@ -242,7 +242,7 @@ class TestResetOnHalt(unittest.TestCase):
         from nightshift.__main__ import _variants
         doc = tomllib.loads((ROOT / "config/compare.toml").read_text())
         profile_lanes = [r["id"] for r in doc["run"] if r.get("profile")]
-        self.assertIn("real_next", profile_lanes)                          # the gate lanes stay exactly real money
+        self.assertEqual(profile_lanes, [])                                # 24 Nov: the gate lanes were retired (GOING_LIVE.md)
         for r in doc["run"]:                                               # no profile lane carries the flag
             if r.get("profile"):
                 self.assertFalse(any("reset_on_halt" in str(s) for s in r.get("set", [])), r["id"])
@@ -324,10 +324,11 @@ class TestRealProfile(unittest.TestCase):
         for loose in ("risk.daily_profit_stop_pct=0", "risk.daily_profit_stop_pct=20"):
             self.assertTrue(any("daily_profit_stop_pct" in b for b in check_real(self.cfg(loose), 76.0)), loose)
         self.assertEqual(check_real(self.cfg("risk.daily_profit_stop_pct=10"), 76.0), [])     # tightening is fine
-        lanes = {rid: extra for rid, _, extra in cli._variants(argparse.Namespace(compare=str(ROOT / "config/compare.toml")))}
-        twin = cli._cfg(argparse.Namespace(cmd="run", trade="dry-run", set=lanes["real_next"], config=None, feed=None, seed=None,
-                                           speed=None, hours=None, balance=None, chain=None))
-        self.assertEqual(twin.risk.daily_profit_stop_pct, 0.0)              # the gate's lane is the profile file, unchanged
+        from nightshift.profile import profile_sets                        # a dry-run lane running the profile file, as
+        twin = cli._cfg(argparse.Namespace(cmd="run", trade="dry-run",       # real_next did until 24 Nov
+                                           set=["live.state_dir=state-real_next", *profile_sets(ROOT / "config/real_profile.toml")],
+                                           config=None, feed=None, seed=None, speed=None, hours=None, balance=None, chain=None))
+        self.assertEqual(twin.risk.daily_profit_stop_pct, 0.0)              # the paper twin of the profile is the file, unchanged
 
     def test_loosening_is_refused(self):
         from nightshift.profile import check_real

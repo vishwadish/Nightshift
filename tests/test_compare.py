@@ -87,18 +87,15 @@ class TestCompareFile(unittest.TestCase):
     def test_shipped_compare_file(self):
         from nightshift.__main__ import _variants
         v = _variants(argparse.Namespace(compare=str(ROOT / "config/compare.toml")))
-        self.assertEqual([x[0] for x in v][:4], ["router_jup", "jup_q15", "jup_q240", "jup_w20"])   # 12 Nov: the one-wallet
-        self.assertEqual(v[0][2], ["live.state_dir=state-router_jup", "run.playbooks=config/playbooks.toml",   # base, then its
-                                   "exec.max_concurrent=10", "live.max_exposure_usd=100", "run.prices=jupiter",   # three exit lanes
+        self.assertEqual([x[0] for x in v], ["router_jup", "jup_w20"])      # 24 Nov: the one-wallet base and the one exit
+        self.assertEqual(v[0][2], ["live.state_dir=state-router_jup", "run.playbooks=config/playbooks.toml",   # lane still in
+                                   "exec.max_concurrent=10", "live.max_exposure_usd=100", "run.prices=jupiter",   # its sample
                                    "risk.reset_on_halt=true"])
-        self.assertEqual(v[1][1], "Jupiter data + quick stop 15%")
-        self.assertIn("live.state_dir=state-jup_q15", v[1][2])
-        self.assertIn("run.playbooks=config/playbooks-quick-stop15.toml", v[1][2])
-        self.assertIn("run.playbooks=config/playbooks-quick-240m.toml", v[2][2])
-        self.assertIn("run.playbooks=config/playbooks-wild-stop20.toml", v[3][2])
-        for lane in v[1:4]:                                                   # each exit lane is router_jup plus its file
-            self.assertEqual([x for x in lane[2] if not x.startswith("live.state_dir=") and not x.startswith("run.playbooks=")],
-                             v[0][2][2:])
+        self.assertEqual(v[1][1], "Jupiter data + wild stop 20%")
+        self.assertIn("live.state_dir=state-jup_w20", v[1][2])
+        self.assertIn("run.playbooks=config/playbooks-wild-stop20.toml", v[1][2])
+        self.assertEqual([x for x in v[1][2] if not x.startswith("live.state_dir=") and not x.startswith("run.playbooks=")],
+                         v[0][2][2:])                                         # the exit lane is router_jup plus its file
         self.assertEqual(_variants(argparse.Namespace(compare=None)), [("main", "", [])])
 
     def test_exit_lane_playbooks_differ_from_the_base_in_one_value(self):
@@ -125,7 +122,14 @@ class TestCompareFile(unittest.TestCase):
         import dataclasses
         from nightshift.__main__ import _cfg, _variants
         from nightshift.config import book_config, playbooks
-        extra = {rid: x for rid, _, x in _variants(argparse.Namespace(compare=str(ROOT / "config/compare.toml")))}
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:                             # the two lanes as config/compare.toml ran them,
+            p = Path(d) / "compare.toml"                                      # 30 Oct - 24 Nov (retired 24 Nov: GOING_LIVE.md)
+            p.write_text('[[run]]\nid = "real_next"\nprofile = "config/real_profile.toml"\n\n'
+                         '[[run]]\nid = "exp_nolaunch"\nprofile = "config/real_profile.toml"\n'
+                         'set = ["rug.max_launch_bundle_pct=0", "rug.max_launch_dev_pct=0"]\n')
+            extra = {rid: x for rid, _, x in _variants(argparse.Namespace(compare=str(p)))}
 
         def cfg(rid):
             return _cfg(argparse.Namespace(cmd="run", trade="dry-run", set=extra[rid], config=None, feed=None, seed=None,

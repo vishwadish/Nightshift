@@ -48,3 +48,16 @@ carry it toward the real-money profile, which restarts that gate (GOING_LIVE.md)
 - The lanes' first days, read early. The console's Compare card shows the current life only; `/experiments` and
   `tools/research/progress.py` count every life.
 - Anything run with `replay --exploratory`.
+
+## Record (added 24 Nov 2026; nothing above changes)
+
+- **`jup_q15` and `jup_q240` were stopped on 24 Nov at 22:41, after 12 days,** before their 20-day sample, by the user's call
+  to run only `router_jup` and `jup_w20`. They are **not judged**: an incomplete sample passes or fails nothing. At the stop,
+  quick trades on tokens shared with `router_jup`: `jup_q15` had 336 quick trades in 34 tokens, a paired advantage of
+  +$9.20 over 33 shared tokens (better on 19), +$8.81 in the first half and +$0.39 in the second, −$0.90 without its best 3
+  tokens, the best token 46% of the advantage; `jup_q240` had 252 quick trades in 34 tokens, −$11.57 over 32 shared tokens
+  (better on 16), +$13.81 then −$25.38, −$34.92 without its best 3. Deaths: 21 and 19 against the base's 21. Whole lanes:
+  −$261.93 and −$231.01 against the base's −$268.02.
+- **`jup_w20` runs on to its sample** (20 days from 12 Nov 22:58: 2 Dec). Nothing is judged before then. At 12 days it had 464
+  wild trades in 121 tokens, 105 shared with the base. From 24 Nov it shares the feed with `router_jup` only.
+- The dry run was stopped at 22:41 and restarted on the two lanes; both carried their open positions and balances over.

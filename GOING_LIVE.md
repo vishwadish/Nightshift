@@ -224,6 +224,17 @@ experiments run on to their own samples. The same day eight research lanes were 
 lanes, and three one-change exit lanes started (`logs/research/PREREGISTERED-2026-11-12-exits.md`); none of them is a
 path to real money without a new pre-registered document.
 
+**The gate lanes were stopped (24 Nov).** The Helius key ran out of its month's credits on 17 Nov at 02:08 ("max usage
+reached", HTTP 429, still refused a week later), and the launch check fails closed on missing data, so the two experiments
+that weren't locked, `exp_confirm` and `exp_spike3`, bought nothing for a week. The other four were parked by their own 15%
+account locks: `real_next` since 10 Nov, `exp_rolling` 13 Nov, `exp_regime` 14 Nov, `exp_nolaunch` 14 Nov. Over 26 days
+every one of the six was negative, −$9.94 to −$23.46 on $100. The CoinGecko top-movers experiment reached its sample and
+failed test A of its document: after costs −3.1% at 1 hour and −4.2% at 4 hours, the whole 95% interval below zero, so it is
+archived. The Telegram-discovery experiment could not reach its sample: 13 scoreable calls in 25 days, all in pools under
+the $30k floor, no trades. At the user's call everything stopped except `router_jup` and `jup_w20`, which run to the exit
+test's sample (2 Dec). No gate lane runs now, so there is no path to real money until a new pre-registered document starts
+one. Real money stays paused and nothing in this file loosens.
+
 **2. Tiny real.** `tools/real.sh`, at the profile's sizes, for at least 2 weeks and 50 trades, with the same tests.
 
 **3. Only then** raise size, one step at a time, each step after another 50 trades that pass. A size change is an
