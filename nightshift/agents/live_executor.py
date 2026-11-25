@@ -70,8 +70,17 @@ class LiveExecutor(PaperExecutor):
         """Read the wallet, restore saved positions, and work out the starting equity."""
         lc = self.lc
         sol_usd = await self.sol_usd()
-        lamports = await self.rpc.balance(self.address)
-        accounts = await self.rpc.token_accounts(self.address)
+        try:
+            lamports = await self.rpc.balance(self.address)
+            accounts = await self.rpc.token_accounts(self.address)
+        except (ApiError, RpcError, OSError) as e:
+            if self.mode == "real":                # real money can't start without reading the wallet
+                raise
+            # A dry run never sends anything, so an RPC that won't answer can't be allowed to stop it (24 Nov: the
+            # Helius key had run out of credits, "max usage reached", and every restart died here). It carries on as
+            # the unfunded test wallet it is, and says so.
+            lamports, accounts = 0, []
+            self.notes.append(f"wallet not read ({redact(str(e))[:120]}); the dry run carries on unfunded")
         held = {}
         for a in accounts:
             held[a["mint"]] = held.get(a["mint"], 0) + a["raw"]

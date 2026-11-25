@@ -1214,6 +1214,26 @@ class TestLiveExecutor(unittest.TestCase):
             self.assertIn("failed swaps", ex.halted_reason)
         run(go())
 
+    def test_a_dry_run_carries_on_when_the_rpc_wont_answer(self):
+        """24 Nov: the Helius key had run out of credits ("max usage reached", HTTP 429) and every restart of the dry run
+        died reading the test wallet's balance. A dry run never sends anything, so it carries on unfunded and says so;
+        real money still refuses to start without reading the wallet."""
+        from nightshift.feeds.http import ApiError
+
+        class Refusing(FakeRpc):
+            async def balance(self, address):
+                raise ApiError(429, "max usage reached", "https://rpc.example/?api-key=SECRET")
+
+        async def go(mode):
+            ex = LiveExecutor(self.cfg, self.kp, mode, rpc=Refusing(self.chain), jup=FakeJupiter(self.chain))
+            return await ex.connect()
+        s = run(go("dry-run"))
+        self.assertEqual((s["sol"], s["funded"], s["restored"], s["start_equity"]), (0.0, False, 0, self.cfg.run.start_balance))
+        self.assertTrue(any("wallet not read" in n and "max usage reached" in n for n in s["notes"]), s["notes"])
+        self.assertNotIn("SECRET", json.dumps(s))
+        with self.assertRaises(ApiError):
+            run(go("real"))
+
     def test_sol_reserve(self):
         self.chain.lamports = int(0.01 * LAMPORTS)
         with self.assertRaises(Exception):
