@@ -61,3 +61,16 @@ carry it toward the real-money profile, which restarts that gate (GOING_LIVE.md)
 - **`jup_w20` runs on to its sample** (20 days from 12 Nov 22:58: 2 Dec). Nothing is judged before then. At 12 days it had 464
   wild trades in 121 tokens, 105 shared with the base. From 24 Nov it shares the feed with `router_jup` only.
 - The dry run was stopped at 22:41 and restarted on the two lanes; both carried their open positions and balances over.
+
+## Verdict (added 2 Dec 2026 23:15; nothing above changes)
+
+- **Sample complete** at 20 days (12 Nov 22:58 to 2 Dec 22:58): `jup_w20` 700 wild trades in 163 tokens, `router_jup` 689 in 165.
+  Computed by `tools/research/exit_verdict.py`, written on 24 Nov before the result; its output is
+  `logs/research/exit_verdict-2026-12-02.md`.
+- 1 PASS: 397 shared token-days, +$72.74 (+$0.183 a token-day, better on 206); first half +$63.87, second half +$8.87.
+- 2 PASS: 26 lives ended against the base's 32.
+- 3 FAIL: worst drawdown within an ended life 25.7% against the base's 22.2% (means 14.3% and 14.5%).
+- 4 PASS: +$48.87 without `$PATRICK`, `$JENSEN`, `$SHIT` (+$33.67 between them).
+- 5 PASS: biggest token `$SHIT` +$8.19, 11% of the advantage.
+- **Verdict: FAIL on criterion 3. The 20% wild stop is not adopted; `config/playbooks.toml` is unchanged.** For context, not a
+  criterion: over the sample `jup_w20` lost $264.58 on its wild trades and `router_jup` $342.71; both lanes lose every week.
