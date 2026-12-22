@@ -1,5 +1,9 @@
 # Nightshift
 
+> **Closed on 22 Dec 2026.** Eight weeks of testing found no rule set that makes money: 24 dry-run lanes closed 10,239
+> paper trades for −$2,166.59, and the one real-money day lost $24.10 over 30 trades. The dry run is stopped and real
+> money stays paused. The end result is in [`logs/research/CLOSING-2026-12-22.md`](logs/research/CLOSING-2026-12-22.md).
+
 Our version of the "Grok Bot Terminal" from the X post: six single-job agents on one screen, and every decision written to a log you read in the morning.
 
 ```

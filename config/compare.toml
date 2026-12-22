@@ -44,6 +44,15 @@
 # (HTTP 429) since 17 Nov 02:08, so the two unlocked experiments bought nothing for their last week. No gate lane runs
 # now; real money stays paused until a new pre-registered document starts one (GOING_LIVE.md).
 # No lane, in this file or any before it, has been positive after costs over its whole record.
+#
+# Stopped 22 Dec (the user's call: the project is closed; logs/research/CLOSING-2026-12-22.md has the end result). The two
+# lanes below are what ran last. They stay here as the record, and nothing runs them: the dry run is stopped and its login
+# item removed. Whole records, from every exit and death since 28 Oct (tools/research/progress.py counts from the gate
+# start of 29 Oct and shows 2718 trades and -$637.29 for router_jup):
+#   router_jup (one wallet, Jupiter data)  29 Oct - 22 Dec  2738 trades  -$667.60  57 deaths   negative in all 9 weeks
+#   jup_w20 (wild stop 20%)                12 Nov - 22 Dec  1926 trades  -$465.70  40 deaths   failed criterion 3 on 2 Dec,
+#                                                                                              not adopted; negative in all 7 weeks
+# Across all 24 lanes that ever ran here: 10,239 closed trades, -$2,166.59 on paper, 175 deaths.
 
 # One wallet, the rules picked per token (config/playbooks.toml): pools under $133k get the fast entry and selling in
 # steps, bigger ones the fast entry and the +15% target; 10 slots in all (wild up to 7, quick up to 5), up to $100 in
@@ -64,6 +73,8 @@ set = ["run.playbooks=config/playbooks.toml", "exec.max_concurrent=10", "live.ma
 # its full sample, 20 days from 12 Nov 22:58 (2 Dec); at 12 days it was ahead of the base on 105 shared tokens, with fewer
 # deaths (14 against 21). Passing says the change beats the base, not that the base makes money: both lanes lose.
 # Two sister lanes (quick stop 15%, quick 240-min limit) were stopped on 24 Nov before their sample; see the table above.
+# Verdict at the full sample (2 Dec): FAIL on criterion 3, worst drawdown within a life 25.7% against the base's 22.2%; the
+# other four criteria passed. Not adopted (logs/research/exit_verdict-2026-12-02.md).
 [[run]]
 id = "jup_w20"
 name = "Jupiter data + wild stop 20%"

@@ -1,5 +1,10 @@
 # Going live with $100
 
+> **Closed on 22 Dec 2026: there is no path to real money.** No lane passed the gate or any pre-registered test, and every
+> lane with more than 13 trades lost. The end result is in `logs/research/CLOSING-2026-12-22.md`. Don't start anything
+> below. To move the wallet's money out, follow "What is left, and where" in that file: on the new Mac the wallet commands
+> in this guide need `export SSL_CERT_FILE=/etc/ssl/cert.pem` first.
+
 > **Real money is paused (29 Oct 2026).** The first real day lost $24.10 over 30 trades, and two audits found the
 > strategy unvalidated. Don't start real trading until the gate at the end of this guide passes.
 >

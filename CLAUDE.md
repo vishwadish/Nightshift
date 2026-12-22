@@ -5,6 +5,11 @@ real. The owner's goal is to compound $100 fully automated while working a day j
 GOING_LIVE.md is the authority on real money, and every rule here exists because something went wrong without it. Keep
 this file short: it holds what the code and git history can't tell you.
 
+**Status: closed on 22 Dec 2026.** No rule set made money; the end result is `logs/research/CLOSING-2026-12-22.md`. The
+dry run is stopped and its login item removed. Don't start it, or anything else here, unless the owner asks. On the
+owner's Apple Silicon Mac the venv's Python has no root certificates: anything that reaches the network needs
+`export SSL_CERT_FILE=/etc/ssl/cert.pem` first, and RPC probes are best done with curl.
+
 ## Never
 
 - **Never ask for, read, print or handle the seed phrase, a private key or the wallet passphrase.** Anything that prompts
